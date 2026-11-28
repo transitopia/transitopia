@@ -39,7 +39,7 @@ https://docs.protomaps.com/deploy/cloudflare. A file `<name>.pmtiles` in the buc
 
 | File | Built by |
 |---|---|
-| `protomaps-bc.pmtiles` (the basemap) | `.github/workflows/build_basemap.yml`, weekly (`npm run tiles -- --region bc`) |
+| `protomaps.pmtiles` (the basemap) | `.github/workflows/build_basemap.yml`, weekly (`npm run tiles -- --region site`) |
 | `transit-overview-v<N>.pmtiles` (every feed's routes zoomed out) | The server's daily data build (`npm run build:overview-tiles`), uploaded to `MAPS_PUBLISH_REMOTE` ([packages/transit-core → Overview tiles](../packages/transit-core/DESIGN.md#overview-tiles)) |
 
 The worker's `ALLOWED_ORIGINS` variable lists the sites allowed to use the tiles (CORS), comma
@@ -54,7 +54,7 @@ dashboard (or deploy it with wrangler).
 
 To upload by hand:
 
-    rclone copy var/public/tiles/protomaps-bc.pmtiles transitopia-r2:transitopia-maps --s3-no-check-bucket
+    rclone copy var/public/tiles/protomaps.pmtiles transitopia-r2:transitopia-maps --s3-no-check-bucket
 
 The changes will not be visible for a while (4 hours?) unless you purge the cache at
 https://dash.cloudflare.com AND view the site in an incognito window. Versioned file names would

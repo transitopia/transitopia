@@ -110,7 +110,7 @@ npm run format           # prettier (format-check in CI)
 npm run build            # build every workspace that has a build
 npm run data:gtfs        # fetch every feed's latest GTFS + build plans and manifests [-- --feed <id>]
 npm run data             # transit + cycling: fetch-gtfs, build-schedule, build-infra, build-movements, …, build-cycling [transit|cycling|basemap …]
-npm run tiles -- --region bc # the site's basemap, var/public/tiles/protomaps-bc.pmtiles (~2 GB) + fonts/sprites
+npm run tiles -- --region site # the site's basemap, var/public/tiles/protomaps.pmtiles (~3.3 GB: BC, Alberta, Washington) + fonts/sprites
 npm run data:osm         # fetch OSM tracks + import → config/networks/<network>/infrastructure/*.generated.geojson (committed; then npm run data transit) [-- --network <id>]
 npm run data:roads       # fetch OSM roads per feed → var/raw/osm-roads/<feed>/ (build-schedule then matches bus shapes and builds corridors)
 npm run data:cycling     # the published cycling OSM file (~20 MB, from data.transitopia.org) + the cycling tiles → var/public/tiles/transitopia-cycling-british-columbia.pmtiles (tippecanoe)

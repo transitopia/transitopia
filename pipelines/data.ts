@@ -14,7 +14,7 @@
 // TRANSITOPIA_PROFILE_MAX_AGE_H=<hours> keeps bus travel-time profiles younger than that
 // (build-rt-profile --max-age-h): the server sets it for builds outside the nightly one.
 //
-// Name targets to build only some of it: transit, cycling, and basemap (pipelines/tiles.ts --region bc,
+// Name targets to build only some of it: transit, cycling, and basemap (pipelines/tiles.ts --region site,
 // skipped when the extract exists). With none, transit and cycling (what the server's data build runs).
 //
 //   npm run data                          # typical: new timetable, same tracks
@@ -40,7 +40,7 @@ const targets = new Set<Target>(
 type Step = [name: string, args: string[], optional?: boolean];
 
 const basemap: Step[] = [
-  ["Make the basemap", ["pipelines/tiles.ts", "--region", "bc"]],
+  ["Make the basemap", ["pipelines/tiles.ts", "--region", "site"]],
 ];
 
 /** [name, script and arguments, whether the build can go on without it]. */
