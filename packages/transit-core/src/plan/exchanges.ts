@@ -28,6 +28,7 @@ const STATION_M = 400;
 //   TransLink:  "UBC Exchange @ Bay 7", "Joyce Station @ Bay 1 Unload Only", "Phibbs Exchange @"
 //   BC Transit: "Langford Exch (Jacklin Rd) Bay D", "UBCO Exchange Bay C", "Legislature Exch",
 //               "Swartz Bay Ferry Terminal Bay A", "Lougheed Stn Bay 5"
+//   Calgary:    "Saddletowne Terminal Stop H", "North Pointe Terminal A"
 // GTFS `platform_code` takes precedence for a bay's number; none of our feeds fill it yet.
 
 /**
@@ -37,11 +38,12 @@ const STATION_M = 400;
 const BAY = /@\s*(Bay\s+(?:[0-9]+[A-Z]?|[A-Z])\b.*|Unload.*)?$/i;
 /**
  * An exchange or terminal, optionally the street a group of its bays is on, then a bay letter or
- * number ("Bay St" is a street: a bay is one letter or a number). The exchange itself (no bay) only
- * when the name ends with it.
+ * number after "Bay" or "Stop" ("Bay St" is a street: a bay is one letter or a number), or a bare
+ * capital letter (two letters are a quadrant: "Bowness Terminal NW"). The exchange itself (no bay)
+ * only when the name ends with it.
  */
 const SUFFIX_BAY =
-  /^(.*\b(?:Exch|Exchange|Terminal))(?:\s*\([^)]*\))?\s+Bay\s+([0-9]+|[A-Z])\s*$/i;
+  /^(.*\b(?:Exch|Exchange|Terminal))(?:\s*\([^)]*\))?\s+(?:(?:[Bb][Aa][Yy]|[Ss][Tt][Oo][Pp])\s+([0-9]+|[A-Za-z])|([A-Z]))\s*$/;
 const SUFFIX_EXCHANGE = /^(.*\b(?:Exch|Exchange))\s*$/i;
 /**
  * A bay number at the end of a name, whatever the place is called ("Lougheed Stn Bay 5",
@@ -52,6 +54,12 @@ const TRAILING_BAY = /\bBay\s+([0-9]+[A-Z]?|[A-Z])\s*$/i;
 const BESIDE = /\bat\b/i;
 /** A direction before the place ("Southbound White Rock Centre @ Bay 11"). */
 const DIRECTION = /^(?:North|South|East|West)bound\s+/i;
+
+/** The bay letter or number of a name SUFFIX_BAY matches ("H" for "Saddletowne Terminal Stop H"). */
+function suffixBay(name: string): string | undefined {
+  const m = SUFFIX_BAY.exec(name);
+  return m ? (m[2] ?? m[3])?.toUpperCase() : undefined;
+}
 
 /** Whether a GTFS stop name is an exchange or station bay. */
 export function isBay(name: string): boolean {
@@ -78,6 +86,7 @@ export function bayNumber(stop: BayStop): string | undefined {
     stop.platform
     ?? /@\s*Bay\s+([0-9]+[A-Z]?|[A-Z])\b/i.exec(stop.name)?.[1]
     ?? TRAILING_BAY.exec(stop.name)?.[1]
+    ?? suffixBay(stop.name)
   );
 }
 

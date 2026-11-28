@@ -11,6 +11,8 @@ export type DatasetId =
   | "bc-transit-gtfs"
   | "bc-transit-gtfs-rt"
   | "hullo-gtfs"
+  | "calgary-transit-gtfs"
+  | "calgary-transit-gtfs-rt"
   | "aisstream";
 
 export interface Dataset {
@@ -38,6 +40,17 @@ const TRANSLINK_TERMS = {
 const BC_TRANSIT_TERMS = {
   name: "BC Transit open data terms of use",
   url: "https://www.bctransit.com/open-data/terms-of-use/",
+};
+
+// The City of Calgary's open data is under the Open Government Licence – City of Calgary, modelled
+// on Canada's OGL, whose attribution statement is the legend. The terms page didn't show the
+// licence text when read (2026-11-27), so the wording is to confirm:
+// config/feeds/calgary-transit/OPEN-QUESTIONS.md #6.
+const CALGARY_LEGEND =
+  "Contains information licensed under the Open Government Licence – City of Calgary.";
+const CALGARY_TERMS = {
+  name: "Open Government Licence – City of Calgary",
+  url: "https://data.calgary.ca/stories/s/Open-Calgary-Terms-of-Use/u45n-7awa",
 };
 
 export const DATASETS: Record<DatasetId, Dataset> = {
@@ -84,6 +97,21 @@ export const DATASETS: Record<DatasetId, Dataset> = {
     legend: TRANSLINK_LEGEND,
     url: "https://www.translink.ca/about-us/doing-business-with-translink/app-developer-resources/gtfs/gtfs-realtime",
     license: TRANSLINK_TERMS,
+  },
+  "calgary-transit-gtfs": {
+    id: "calgary-transit-gtfs",
+    credit: "Schedules: City of Calgary",
+    legend: CALGARY_LEGEND,
+    realtime: "calgary-transit-gtfs-rt",
+    url: "https://data.calgary.ca/d/npk7-z3bj",
+    license: CALGARY_TERMS,
+  },
+  "calgary-transit-gtfs-rt": {
+    id: "calgary-transit-gtfs-rt",
+    credit: "Real-time: City of Calgary",
+    legend: CALGARY_LEGEND,
+    url: "https://data.calgary.ca/d/am7c-qe3u",
+    license: CALGARY_TERMS,
   },
   "bc-transit-gtfs": {
     id: "bc-transit-gtfs",

@@ -56,6 +56,20 @@ describe("isBay", () => {
     );
   });
 
+  it("reads Calgary's terminal stops", () => {
+    expect(isBay("Saddletowne Terminal Stop H")).toBe(true);
+    expect(isBay("North Pointe Terminal A")).toBe(true);
+    expect(isBay("North Pointe Terminal  I")).toBe(true);
+    expect(isBay("Bowness Terminal NW")).toBe(false);
+    expect(isBay("Hamptons Bus Terminal WB")).toBe(false);
+    expect(bayLabel(named("Saddletowne Terminal Stop H"))).toBe("Bay H");
+    expect(bayNumber(named("North Pointe Terminal  I"))).toBe("I");
+    expect(baseName("Saddletowne Terminal Stop H")).toBe(
+      "Saddletowne Terminal",
+    );
+    expect(baseName("North Pointe Terminal A")).toBe("North Pointe Terminal");
+  });
+
   it("reads bay numbers", () => {
     expect(bayNumber(named("Metrotown Station @ Bay 14"))).toBe("14");
     expect(bayNumber(named("UBC Exchange @ Unloading Only"))).toBeUndefined();
