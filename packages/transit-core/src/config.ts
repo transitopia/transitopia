@@ -539,6 +539,11 @@ const feed = z.strictObject({
       url: httpsUrl,
       /** A dated snapshot ({date}: YYYY-MM-DD), where the provider keeps them. */
       historyUrl: z.string().includes("{date}").exactOptional(),
+      /**
+       * For a feed published without feed_info.txt: fetch-gtfs writes one, its dates from the
+       * calendar and its version "<start>-<hash of its files>" (packages/data/src/gtfs-feed-info.ts).
+       */
+      feedInfo: z.literal("calendar").exactOptional(),
     }),
     z.strictObject({
       /**
