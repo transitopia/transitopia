@@ -4,7 +4,7 @@
 
 Transitopia is a mapping project that aims to provide high-quality **public transit**, **cycling**, and **pedestrian** infrastructure maps. The goal is to promote best practices and celebrate high quality infrastructure, while calling attention to unsafe and low-quality infrastructure.
 
-**Current status** (Nov 2026): We are now showing a **real-time transit map of Metro Vancouver and most of BC Transit's systems around the province**. Also available is the **cycling / micromobility map** for all of British Columbia and Alberta.
+**Current status** (Nov 2026): We are now showing a **real-time transit map of Metro Vancouver, most of BC Transit's systems around the province, and Calgary**. Also available is the **cycling / micromobility map** for all of British Columbia and Alberta.
 
 Online at: **[www.transitopia.org](https://www.transitopia.org/)**.
 
