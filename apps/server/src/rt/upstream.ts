@@ -2,6 +2,7 @@
 // fields we use. The URLs may carry an API key: they never appear in errors or logs.
 
 import GtfsRealtimeBindings from "gtfs-realtime-bindings";
+import { alertText } from "@transitopia/transit-core/rt/alert-html.ts";
 import {
   realtimeUrl,
   type FeedRealtime,
@@ -145,6 +146,9 @@ export async function fetchAlerts(
   for (const e of feed.entity ?? []) {
     const a = e.alert;
     if (!a || !e.id) continue;
+    // Plain text, whatever the feed sends (Calgary's is HTML, its effect in the markup).
+    const text = alertText(english(a.headerText), english(a.descriptionText));
+    const effect = a.effect ?? text.effect;
     out.push({
       id: e.id,
       routeIds: [
@@ -181,9 +185,9 @@ export async function fetchAlerts(
         ...(p.end ? { end: p.end * 1000 } : {}),
       })),
       ...(a.cause !== undefined ? { cause: a.cause } : {}),
-      ...(a.effect !== undefined ? { effect: a.effect } : {}),
-      header: english(a.headerText),
-      description: english(a.descriptionText),
+      ...(effect !== undefined ? { effect } : {}),
+      header: text.header,
+      description: text.description,
     });
   }
   return out;
