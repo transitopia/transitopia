@@ -472,6 +472,15 @@ const slug = z
 const httpsUrl = z.url({ protocol: /^https$/ });
 const API_KEY_SLOT = "{apiKey}";
 
+/** A regular expression whose first group is the short form of an id (packages/transit-core/src/plan/display.ts). */
+const shortPattern = z.string().refine((p) => {
+  try {
+    return new RegExp(`${p}|`).exec("")!.length > 1;
+  } catch {
+    return false;
+  }
+}, "expected a regular expression with a group");
+
 const feedRealtime = z
   .strictObject({
     /**
@@ -494,6 +503,12 @@ const feedRealtime = z
     extrapolateSlackS: nonNeg,
     /** Overrides of config/server/server.json → tripUpdatesHealth. */
     tripUpdatesHealth: tripUpdatesHealth.partial().exactOptional(),
+    /**
+     * How a static route_id becomes the one the real-time feeds use, where they differ: a regular
+     * expression whose first group is the real-time id (Calgary's static "93-20800" is "93" in
+     * trip updates and alerts). Without it, or without a match, the ids are the same.
+     */
+    routeId: shortPattern.exactOptional(),
   })
   .refine(
     (r) =>
@@ -502,15 +517,6 @@ const feedRealtime = z
       ),
     `every URL has ${API_KEY_SLOT} when apiKey is set, and none without it`,
   ) satisfies z.ZodType<CadenceConfig>;
-
-/** A regular expression whose first group is the short form of an id (packages/transit-core/src/plan/display.ts). */
-const shortPattern = z.string().refine((p) => {
-  try {
-    return new RegExp(`${p}|`).exec("")!.length > 1;
-  } catch {
-    return false;
-  }
-}, "expected a regular expression with a group");
 
 const feed = z.strictObject({
   id: slug,

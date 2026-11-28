@@ -81,6 +81,23 @@ export async function stopPositions(
   return out;
 }
 
+/**
+ * GTFS trip_id → route_id in the archived versions still running on or after `from`, the newest
+ * version's winning: for real-time vehicles that name only their trip.
+ */
+export async function tripRoutes(
+  feed: string,
+  from: ServiceDate,
+  dir = feedPaths(feed).raw,
+): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  const zips = (await archivedFeeds(feed, dir)).filter((f) => f.end >= from);
+  for (const z of zips.reverse())
+    for await (const r of readCsv(z.path, "trips.txt"))
+      if (r.trip_id && r.route_id) out.set(r.trip_id, r.route_id);
+  return out;
+}
+
 export interface DayTrip {
   tripId: string;
   routeId: string;
