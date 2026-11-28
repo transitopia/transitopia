@@ -72,16 +72,23 @@ export function defaultLabel(row: GtfsRouteRow, key: string): string {
   return long ? `${key} ${long}` : key;
 }
 
+/** A match field holding a regular expression (route_short_name_pattern). */
+const PATTERN = "_pattern";
+
 export function matches(
   row: GtfsRouteRow,
   m: RouteMatch | readonly RouteMatch[],
 ): boolean {
   if (Array.isArray(m)) return m.some((x: RouteMatch) => matches(row, x));
-  return Object.entries(m).every(
-    ([field, value]) =>
-      (row[field as keyof GtfsRouteRow] ?? "").trim().toLowerCase()
-      === value.toLowerCase(),
-  );
+  return Object.entries(m).every(([field, value]) => {
+    const pattern = field.endsWith(PATTERN);
+    const name = (
+      row[field.replace(PATTERN, "") as keyof GtfsRouteRow] ?? ""
+    ).trim();
+    return pattern ?
+        new RegExp(`^(?:${value})$`, "i").test(name)
+      : name.toLowerCase() === value.toLowerCase();
+  });
 }
 
 function hexColor(v: string | undefined, fallback: string): string {

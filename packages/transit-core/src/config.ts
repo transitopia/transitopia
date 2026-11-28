@@ -233,14 +233,32 @@ const routeModes = [
 ] as const satisfies RouteMode[];
 
 /** GTFS routes are selected by name, never by route_id (which changes between feeds). */
+const namePattern = z
+  .string()
+  .min(1)
+  .refine((p) => {
+    try {
+      new RegExp(p);
+      return true;
+    } catch {
+      return false;
+    }
+  }, "expected a regular expression");
 const routeMatch = z
   .strictObject({
     route_long_name: z.string().min(1).exactOptional(),
     route_short_name: z.string().min(1).exactOptional(),
+    /**
+     * A regular expression the whole name must match, ignoring case, for a family of routes in one
+     * entry (Calgary's school routes: "^(69[7-9]|[78]\\d\\d)$"). Allowed in `exclude` only: an
+     * override must match one route.
+     */
+    route_long_name_pattern: namePattern.exactOptional(),
+    route_short_name_pattern: namePattern.exactOptional(),
   })
   .refine(
-    (m) => m.route_long_name !== undefined || m.route_short_name !== undefined,
-    "match needs route_long_name or route_short_name",
+    (m) => Object.keys(m).length > 0,
+    "match needs route_long_name or route_short_name (or a _pattern)",
   );
 
 /**
@@ -251,7 +269,19 @@ const route = z.strictObject({
   /** The route's key, what other config (kinematics, ferries, AIS) and URLs name it by. */
   key: z.string().min(1),
   /** Several: one route drawn for every GTFS route they match (Hullo's one route per direction). */
-  match: z.union([routeMatch, z.array(routeMatch).min(2)]),
+  match: z
+    .union([routeMatch, z.array(routeMatch).min(2)])
+    .refine(
+      (m) =>
+        [m]
+          .flat()
+          .every(
+            (x) =>
+              x.route_long_name_pattern === undefined
+              && x.route_short_name_pattern === undefined,
+          ),
+      "name patterns are for exclude only",
+    ),
   label: z.string().min(1).exactOptional(),
   /** What riders know the service as, where that isn't its operator (`PlanRoute.serviceName`). */
   serviceName: z.string().min(1).exactOptional(),
