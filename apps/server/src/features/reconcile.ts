@@ -176,7 +176,7 @@ export async function reconcileFeeds(opts: {
 export async function reconcileVersion(
   db: Db,
   v: {
-    feed: Pick<FeedInfo, "id" | "operator" | "routeKey">;
+    feed: Pick<FeedInfo, "id" | "operator" | "routeKey" | "stationNames">;
     version: string;
     seq: number;
     prevSeq: number | undefined;
@@ -190,6 +190,7 @@ export async function reconcileVersion(
       feed: v.feed.id,
       operator: v.feed.operator,
       routeKey: v.feed.routeKey,
+      stationNames: v.feed.stationNames,
       seq: v.seq,
       prevSeq: v.prevSeq,
       records: v.records,

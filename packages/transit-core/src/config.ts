@@ -571,6 +571,26 @@ const feed = z.strictObject({
   realtime: feedRealtime.exactOptional(),
   /** Its vessels' AIS positions, streamed by the server's leader (aisstream.io). */
   ais: feedAis.exactOptional(),
+  /**
+   * Rewrites of its stop names before a station's name is taken from them (plan/stations.ts →
+   * stationName), in order: for platforms named by direction or with notes, so they group into
+   * one station.
+   */
+  stationNames: z
+    .array(
+      z.strictObject({
+        match: z.string().refine((p) => {
+          try {
+            new RegExp(p);
+            return true;
+          } catch {
+            return false;
+          }
+        }, "expected a regular expression"),
+        replace: z.string(),
+      }),
+    )
+    .exactOptional(),
   /** Overrides of its operator's vehicle settings, for this system's buses (e.g. a fleet of double-deckers). */
   kinematics: kinematicsLayer.exactOptional(),
   /**

@@ -15,7 +15,11 @@
 import type { Config } from "../config.ts";
 import { distM, type LonLat } from "../geo.ts";
 import { baseName, bayNumber, groupBays, isBay } from "../plan/exchanges.ts";
-import { groupStations, stationName } from "../plan/stations.ts";
+import {
+  groupStations,
+  stationName,
+  type StationNameRule,
+} from "../plan/stations.ts";
 
 export type ReconcileSettings = Config<"reconcile">;
 
@@ -333,6 +337,8 @@ export interface ReconcileInput {
   operator: string;
   /** What the feed's routes are keyed by (feed.json → routeKey), and so matched by: name by default. */
   routeKey?: "name" | "route_id" | undefined;
+  /** How its stop names become station names (feed.json → stationNames), as in the plan. */
+  stationNames?: readonly StationNameRule[] | undefined;
   /** The version being reconciled (gtfs_feeds.seq). */
   seq: number;
   /** The feed's previous reconciled version, if any. */
@@ -593,8 +599,16 @@ export function reconcile(input: ReconcileInput): Decisions {
   }[] = [];
   const stationFeaturesThisVersion = new Set<string>();
   const stationItems = [
-    ...parentStops.map((s) => ({ ...s, name: stationName(s.name), stop: s })),
-    ...standalone.map((s) => ({ ...s, name: stationName(s.name), stop: s })),
+    ...parentStops.map((s) => ({
+      ...s,
+      name: stationName(s.name, input.stationNames),
+      stop: s,
+    })),
+    ...standalone.map((s) => ({
+      ...s,
+      name: stationName(s.name, input.stationNames),
+      stop: s,
+    })),
   ];
   // The current parent of an existing stop (by its gtfs-stop ref).
   const stopFeature = (s: FeedStop) => refFeature("gtfs-stop", s.id, "stop");
@@ -667,7 +681,8 @@ export function reconcile(input: ReconcileInput): Decisions {
     const first = parentStops.find(
       (p) => stationOfParent.get(p.id) === place.id,
     );
-    if (first) refresh(place.id, stationName(first.name), at(first));
+    if (first)
+      refresh(place.id, stationName(first.name, input.stationNames), at(first));
     else refresh(place.id, place.name, at(place));
   }
 
