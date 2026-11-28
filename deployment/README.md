@@ -39,7 +39,7 @@ https://docs.protomaps.com/deploy/cloudflare. A file `<name>.pmtiles` in the buc
 
 | File | Built by |
 |---|---|
-| `protomaps-bc.pmtiles` (the basemap) | `.github/workflows/build_basemap.yml`, weekly (`npm run tiles -- --region bc`) |
+| `protomaps.pmtiles` (the basemap) | `.github/workflows/build_basemap.yml`, weekly (`npm run tiles -- --region site`) |
 | `transit-overview-v<N>.pmtiles` (every feed's routes zoomed out) | The server's daily data build (`npm run build:overview-tiles`), uploaded to `MAPS_PUBLISH_REMOTE` ([packages/transit-core → Overview tiles](../packages/transit-core/DESIGN.md#overview-tiles)) |
 
 The worker's `ALLOWED_ORIGINS` variable lists the sites allowed to use the tiles (CORS), comma
@@ -54,7 +54,7 @@ dashboard (or deploy it with wrangler).
 
 To upload by hand:
 
-    rclone copy var/public/tiles/protomaps-bc.pmtiles transitopia-r2:transitopia-maps --s3-no-check-bucket
+    rclone copy var/public/tiles/protomaps.pmtiles transitopia-r2:transitopia-maps --s3-no-check-bucket
 
 The changes will not be visible for a while (4 hours?) unless you purge the cache at
 https://dash.cloudflare.com AND view the site in an incognito window. Versioned file names would
@@ -69,8 +69,8 @@ Uploads copy, never sync, so files a build no longer writes stay until deleted b
 `dataBuildAt` in `config/server/recording.json`) and uploads it to the R2 bucket
 `transitopia-data`, so its live dispatch patches fit the published plans.
 Nothing else builds it: a failed build retries hourly, and to publish one by hand, run `npm run data` and then `npm run publish:data -- <remote>` locally (the server's next build replaces it, and until then live dispatch patches won't fit).
-`data/osm/<area>/` holds the cycling map's OSM file, which `.github/workflows/build_cycling.yml` publishes daily ([packages/cycling-core → Building the tiles](../packages/cycling-core/README.md#building-the-tiles)); the server's uploads never touch it.
-The server's build makes the cycling map's files from it and publishes them with the transit data, at `data/cycling/<area>/` ([packages/cycling-core → Published files](../packages/cycling-core/README.md#published-files)): the tiles and bike routes named by their content, and `index.json` naming the current ones. Since a day's tiles are about 5 MB, files the index no longer names are deleted once they're two weeks old (`pruneCycling` in `apps/server/src/jobs/data-build.ts`).
+`data/osm/cycling/` holds the cycling map's OSM file, which `.github/workflows/build_cycling.yml` publishes daily ([packages/cycling-core → Building the tiles](../packages/cycling-core/README.md#building-the-tiles)); the server's uploads never touch it.
+The server's build makes the cycling map's files from it and publishes them with the transit data, at `data/cycling/` ([packages/cycling-core → Published files](../packages/cycling-core/README.md#published-files)): the tiles and bike routes named by their content, and `index.json` naming the current ones. Since a day's tiles are about 5 MB, files the index no longer names are deleted once they're two weeks old (`pruneCycling` in `apps/server/src/jobs/data-build.ts`).
 
 One-time setup (done):
 
@@ -79,7 +79,7 @@ One-time setup (done):
    `https://transitopia.org`, `https://*.transitopia-web.pages.dev`, `http://localhost:5173`), with
    the `Range` request header allowed and `ETag` exposed: the site reads each plan's tiles
    (`data/feeds/<feed>/lines/<hash>.pmtiles`) and the cycling tiles
-   (`data/cycling/<area>/tiles/<hash>.pmtiles`) by range requests through the pmtiles protocol.
+   (`data/cycling/tiles/<hash>.pmtiles`) by range requests through the pmtiles protocol.
 3. Cache: the manifests (`data/feeds/*/manifest.json`), the places indexes (`data/feeds/*/places.json`), `data/features/latest.json` and the `index.json` files (the cycling map's, movements', observations' and dispatch patches') should be short-lived (e.g. 5 minutes); everything else can be cached
    for longer. Each build rewrites files at the same paths, so the site asks for every other file with
    the build in its URL (`?v=<the manifest's generatedAt>`, `PlanStore.dataUrl` in

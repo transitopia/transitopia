@@ -3,7 +3,7 @@
 // requests at runtime. See packages/map-style/README.md and docs/DESIGN.md#feeds-operators-and-rail-networks.
 //
 //   tsx pipelines/tiles.ts                  # Metro Vancouver (the standalone transit viewer)
-//   tsx pipelines/tiles.ts --region bc      # British Columbia (the site); large: ~1–2 GB
+//   tsx pipelines/tiles.ts --region site    # the site's: BC, Alberta and Washington, ~3.3 GB
 //   tsx pipelines/tiles.ts --assets-only    # fonts and sprites only
 //   tsx pipelines/tiles.ts --force          # rebuild even if the output exists
 
@@ -35,8 +35,8 @@ interface Region {
   out: string;
   /** [west, south, east, north] */
   bbox?: readonly [number, number, number, number];
-  /** An Osmosis .poly boundary, converted to GeoJSON for `pmtiles extract --region`. */
-  poly?: string;
+  /** Osmosis .poly boundaries, together one GeoJSON MultiPolygon for `pmtiles extract --region`. */
+  polys?: readonly string[];
 }
 const REGIONS: Record<string, Region> = {
   /** Covers UBC to Mission (WCE) and Lonsdale to Newton (R1). */
@@ -44,10 +44,19 @@ const REGIONS: Record<string, Region> = {
     out: "vancouver.pmtiles",
     bbox: [-123.32, 49.08, -122.2, 49.42],
   },
-  /** The same boundary as the Geofabrik extract the cycling layer is built from (config/cycling/cycling.json). */
-  bc: {
-    out: "protomaps-bc.pmtiles",
-    poly: "https://download.geofabrik.de/north-america/canada/british-columbia.poly",
+  /**
+   * The site's basemap: where its feeds are (docs/DESIGN.md#feeds-operators-and-rail-networks),
+   * Geofabrik's boundaries of British Columbia, Alberta (Calgary) and Washington (for Seattle), the
+   * first two also the cycling map's (config/cycling/cycling.json). Named after nothing in
+   * particular, so the file keeps its name as the area grows.
+   */
+  site: {
+    out: "protomaps.pmtiles",
+    polys: [
+      "https://download.geofabrik.de/north-america/canada/british-columbia.poly",
+      "https://download.geofabrik.de/north-america/canada/alberta.poly",
+      "https://download.geofabrik.de/north-america/us/washington.poly",
+    ],
   },
 };
 const FONTS = ["Noto Sans Regular", "Noto Sans Medium", "Noto Sans Italic"];
@@ -164,13 +173,21 @@ async function buildTiles(name: string, force: boolean): Promise<void> {
   await mkdir(TILES_DIR, { recursive: true });
   const area: string[] = [];
   if (region.bbox) area.push(`--bbox=${region.bbox.join(",")}`);
-  if (region.poly) {
-    const res = await fetch(region.poly);
-    if (!res.ok)
-      throw new Error(`Download failed (${res.status}): ${region.poly}`);
+  if (region.polys) {
+    // Neighbouring boundaries overlap a little (Geofabrik buffers them): the extract takes every
+    // tile any polygon touches, so the overlap needs no union.
+    const merged: GeoJSON.MultiPolygon = {
+      type: "MultiPolygon",
+      coordinates: [],
+    };
+    for (const url of region.polys) {
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`Download failed (${res.status}): ${url}`);
+      merged.coordinates.push(...polyToGeoJson(await res.text()).coordinates);
+    }
     const geojson = join(RAW_DIR, `${name}-boundary.geojson`);
     await mkdir(RAW_DIR, { recursive: true });
-    await writeFile(geojson, JSON.stringify(polyToGeoJson(await res.text())));
+    await writeFile(geojson, JSON.stringify(merged));
     area.push(`--region=${geojson}`);
   }
   log(`Extracting ${name} from ${src} (maxzoom ${MAXZOOM})…`);

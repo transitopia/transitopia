@@ -4,7 +4,7 @@ Build-time data pipelines, validators and tools, run from the repo root (`npm ru
 
 ## Building the transit data
 
-`npm run data` runs every step in order: the transit steps, then the cycling ones. Name targets to run only some (`npm run data transit`, `cycling`, `basemap`); `basemap` (`npm run tiles -- --region bc`) runs only when named, so the server's data build never fetches it. The steps:
+`npm run data` runs every step in order: the transit steps, then the cycling ones. Name targets to run only some (`npm run data transit`, `cycling`, `basemap`); `basemap` (`npm run tiles -- --region site`) runs only when named, so the server's data build never fetches it. The steps:
 
 | Command | Script | What |
 |---|---|---|
@@ -18,13 +18,13 @@ Build-time data pipelines, validators and tools, run from the repo root (`npm ru
 | `npm run build:observations` | `build-observations.ts` | Validate and publish observation files |
 | `npm run build:dispatch` | `build-dispatch.ts` | Re-dispatch dates with observations into per-date patches, keeping a date's patch while its version (base, settings, inputs) is the same (`--force` redoes them all) |
 | `npm run build:rt-profile` | `build-rt-profile.ts` | Learn bus travel-time profiles from each feed's recorded history (`--feed <id>`; `--max-age-h <h>` keeps a feed's current profile younger than that, as the server's builds outside the nightly one do through `TRANSITOPIA_PROFILE_MAX_AGE_H`) ([Buses](../packages/transit-core/DESIGN.md#buses)) |
-| `npm run tiles -- --region bc` | `tiles.ts` | The basemap: a BC extract of the Protomaps daily build (~2 GB), plus fonts and sprites |
+| `npm run tiles -- --region site` | `tiles.ts` | The basemap: BC, Alberta and Washington from the Protomaps daily build (~3.3 GB), plus fonts and sprites |
 
 After changing infrastructure, config or pipeline code, rebuild and run both validators.
 
 ## Building the cycling tiles
 
-`npm run data:cycling` runs `fetch-cycling-osm.ts` (the cycling OSM file GitHub Actions publishes daily, into `var/raw/osm-cycling/<area>/`) and `build-cycling.ts` (`npm run build:cycling`: the classification in `packages/cycling-core`, then tippecanoe, into `var/public/data/cycling/<area>/`: the tiles and bike routes named by their content, and `index.json`). `npm run data` runs both too, last, so the server's daily build publishes them. `extract-cycling-osm.ts` (`npm run extract:cycling-osm`) makes that OSM file from Geofabrik's extract with osmium, as the workflow does. See [packages/cycling-core](../packages/cycling-core/README.md#building-the-tiles).
+`npm run data:cycling` runs `fetch-cycling-osm.ts` (the cycling OSM file GitHub Actions publishes daily, into `var/raw/osm-cycling/`) and `build-cycling.ts` (`npm run build:cycling`: the classification in `packages/cycling-core`, then tippecanoe, into `var/public/data/cycling/<area>/`: the tiles and bike routes named by their content, and `index.json`). `npm run data` runs both too, last, so the server's daily build publishes them. `extract-cycling-osm.ts` (`npm run extract:cycling-osm`) makes that OSM file from Geofabrik's extract with osmium, as the workflow does. See [packages/cycling-core](../packages/cycling-core/README.md#building-the-tiles).
 
 ## Validators
 

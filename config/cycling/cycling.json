@@ -1,11 +1,10 @@
 {
   "$comment": "The cycling map (packages/cycling-core/README.md): where its OSM data comes from and how ways are classified.",
-  "area": {
-    "$id": "Names the published files (data/cycling/<id>/, data/osm/<id>/) and the downloaded extracts (var/raw/osm-extracts/<id>/).",
-    "id": "british-columbia",
-    "$extract": "Geofabrik's daily extract of the province, the same area as the basemap.",
-    "extract": "https://download.geofabrik.de/north-america/canada/british-columbia-latest.osm.pbf"
-  },
+  "$extracts": "Geofabrik's daily extracts of the provinces it covers, filtered one by one and merged (pipelines/extract-cycling-osm.ts). The basemap covers more (pipelines/tiles.ts → REGIONS.site: Washington too).",
+  "extracts": [
+    "https://download.geofabrik.de/north-america/canada/british-columbia-latest.osm.pbf",
+    "https://download.geofabrik.de/north-america/canada/alberta-latest.osm.pbf"
+  ],
   "classify": {
     "$calmMaxSpeedKmh": "A shared lane, or a residential street open to bicycles, at or under this maxspeed is comfortable (comfort 3) rather than the least (km/h). Guess: Vancouver's local street bikeways are signed 30 km/h.",
     "calmMaxSpeedKmh": 30

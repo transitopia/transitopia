@@ -76,7 +76,7 @@ function MapApp() {
               <Route path="/cycling">
                 <PageMeta
                   path="/cycling"
-                  description="Cycling map of Metro Vancouver and British Columbia: protected bike lanes, painted lanes, local street bikeways and bike parking. Open source and open data."
+                  description="Cycling map of British Columbia and Alberta: protected bike lanes, painted lanes, local street bikeways and bike parking. Open source and open data."
                 />
                 <CyclingMap />
               </Route>

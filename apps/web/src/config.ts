@@ -11,10 +11,10 @@ function absolute(path: string): string {
   return path.startsWith("/") ? `${location.origin}${path}` : path;
 }
 
-/** The basemap source: a TileJSON URL, or pmtiles:// for a local extract (npm run tiles -- --region bc). */
+/** The basemap source: a TileJSON URL, or pmtiles:// for a local extract (npm run tiles -- --region site). */
 export const basemapTiles: string =
   env.VITE_BASEMAP_TILES
-  ?? `pmtiles://${absolute("/dev-data/tiles/protomaps-bc.pmtiles")}`;
+  ?? `pmtiles://${absolute("/dev-data/tiles/protomaps.pmtiles")}`;
 
 /** Basemap fonts and sprites (pipelines/tiles.ts), ending in "/". */
 export const basemapAssets: string = absolute(
@@ -23,7 +23,7 @@ export const basemapAssets: string = absolute(
 
 /**
  * Published data, ending in "/": transit (…/data/feeds/<feed>/manifest.json) and cycling
- * (…/data/cycling/<area>/index.json, CyclingMap/cycling-data.ts).
+ * (…/data/cycling/index.json, CyclingMap/cycling-data.ts).
  */
 export const transitData: string = env.VITE_TRANSIT_DATA ?? "/dev-data/";
 

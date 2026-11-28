@@ -202,12 +202,20 @@ const osmStops = z.strictObject({
 // --- config/cycling/cycling.json ---
 
 const cycling = z.strictObject({
-  area: z.strictObject({
-    id: z
-      .string()
-      .regex(/^[a-z0-9-]+$/, "expected lowercase letters, digits and -"),
-    extract: z.url({ protocol: /^https$/ }),
-  }),
+  /**
+   * The OSM extracts the map covers (Geofabrik's daily .osm.pbf files), filtered one by one and
+   * merged (pipelines/extract-cycling-osm.ts). The map has one area, whatever it covers.
+   */
+  extracts: z
+    .array(
+      z
+        .url({ protocol: /^https$/ })
+        .regex(
+          /\/[a-z0-9-]+-latest\.osm\.pbf$/,
+          "expected a …/<name>-latest.osm.pbf URL",
+        ),
+    )
+    .min(1),
   classify: z.strictObject({
     calmMaxSpeedKmh: pos,
   }),

@@ -13,9 +13,8 @@ import { readdir, stat } from "node:fs/promises";
 import {
   CORRECTIONS_EXPORT_DIR,
   ROOT,
-  cyclingPaths,
+  CYCLING_PATHS,
   feedPaths,
-  readCyclingConfig,
   readJson,
 } from "@transitopia/data/paths.ts";
 import {
@@ -163,14 +162,13 @@ export async function loadRoutes(
   db: Db,
   log: (msg: string) => void,
 ): Promise<void> {
-  const { area } = await readCyclingConfig();
-  const file = await readJson<CyclingRoutesFile>(
-    cyclingPaths(area.id).routes,
-  ).catch(() => undefined);
+  const file = await readJson<CyclingRoutesFile>(CYCLING_PATHS.routes).catch(
+    () => undefined,
+  );
   if (!file) return;
   const r = await loadCyclingRoutes(db, file);
   log(
-    `bike routes: ${r.routes} for ${area.id}${r.loaded ? " loaded" : ""}; ${r.minted} minted, ${r.renamed} renamed, ${r.reactivated} reactivated, ${r.retired} retired`,
+    `bike routes: ${r.routes}${r.loaded ? " loaded" : ""}; ${r.minted} minted, ${r.renamed} renamed, ${r.reactivated} reactivated, ${r.retired} retired`,
   );
 }
 
@@ -183,14 +181,13 @@ const CYCLING_KEEP_DAYS = 14;
  * whatever their age, since a file built again with the same content isn't uploaded again.
  */
 async function pruneCycling(remote: string): Promise<void> {
-  const { area } = await readCyclingConfig();
   const index = await readJson<CyclingIndex>(
-    `${cyclingPaths(area.id).out}/${CYCLING_INDEX}`,
+    `${CYCLING_PATHS.out}/${CYCLING_INDEX}`,
   ).catch(() => undefined);
   if (!index) return;
   await run("rclone", [
     "delete",
-    `${remote}/${cyclingDataPath(area.id)}`,
+    `${remote}/${cyclingDataPath()}`,
     ...[CYCLING_INDEX, index.tiles].flatMap((f) => ["--exclude", `/${f}`]),
     "--min-age",
     `${CYCLING_KEEP_DAYS}d`,

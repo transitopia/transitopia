@@ -110,11 +110,11 @@ npm run format           # prettier (format-check in CI)
 npm run build            # build every workspace that has a build
 npm run data:gtfs        # fetch every feed's latest GTFS + build plans and manifests [-- --feed <id>]
 npm run data             # transit + cycling: fetch-gtfs, build-schedule, build-infra, build-movements, …, build-cycling [transit|cycling|basemap …]
-npm run tiles -- --region bc # the site's basemap, var/public/tiles/protomaps-bc.pmtiles (~2 GB) + fonts/sprites
+npm run tiles -- --region site # the site's basemap, var/public/tiles/protomaps.pmtiles (~3.3 GB: BC, Alberta, Washington) + fonts/sprites
 npm run data:osm         # fetch OSM tracks + import → config/networks/<network>/infrastructure/*.generated.geojson (committed; then npm run data transit) [-- --network <id>]
 npm run data:roads       # fetch OSM roads per feed → var/raw/osm-roads/<feed>/ (build-schedule then matches bus shapes and builds corridors)
-npm run data:cycling     # the published cycling OSM file (~20 MB, from data.transitopia.org) + the cycling tiles → var/public/tiles/transitopia-cycling-british-columbia.pmtiles (tippecanoe)
-npm run extract:cycling-osm # what data:cycling fetches, made locally: BC's Geofabrik extract (~1.3 GB) filtered by osmium → var/raw/osm-cycling/british-columbia/ (osmium-tool, ~2.5 GB RAM; GitHub Actions runs it daily)
+npm run data:cycling     # the published cycling OSM file (~20 MB, from data.transitopia.org) + the cycling tiles → var/public/data/cycling/ (index.json, tiles/<hash>.pmtiles; tippecanoe)
+npm run extract:cycling-osm # what data:cycling fetches, made locally: BC's and Alberta's Geofabrik extracts filtered by osmium and merged → var/raw/osm-cycling/ (osmium-tool, ~2.5 GB RAM; GitHub Actions runs it daily)
 npm run build:infra      # publish tracks + per-feed platform mapping to var/public/data
 npm run build:plan-tiles # each plan's lines as vector tiles (tippecanoe ≥ 2.17: brew install tippecanoe), named in plan.json
 npm run build:overview-tiles # every feed's routes zoomed out → var/public/tiles/transit-overview-v<N>.pmtiles

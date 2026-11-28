@@ -4,7 +4,7 @@
 
 Transitopia is a mapping project that aims to provide high-quality **public transit**, **cycling**, and **pedestrian** infrastructure maps. The goal is to promote best practices and celebrate high quality infrastructure, while calling attention to unsafe and low-quality infrastructure.
 
-**Current status** (Nov 2026): We are now showing a **real-time transit map of Metro Vancouver and most of BC Transit's systems around the province**. Also available is the **cycling / micromobility map** for all of British Columbia.
+**Current status** (Nov 2026): We are now showing a **real-time transit map of Metro Vancouver and most of BC Transit's systems around the province**. Also available is the **cycling / micromobility map** for all of British Columbia and Alberta.
 
 Online at: **[www.transitopia.org](https://www.transitopia.org/)**.
 
@@ -43,7 +43,7 @@ Just:
 4. Run the `web` app:
 
    ```
-   VITE_BASEMAP_TILES=https://map-tiles.transitopia.org/protomaps-bc.json \
+   VITE_BASEMAP_TILES=https://map-tiles.transitopia.org/protomaps.json \
    VITE_TRANSIT_OVERVIEW_TILES_CDN=https://map-tiles.transitopia.org/ \
    VITE_TRANSIT_DATA=https://data.transitopia.org/ \
    VITE_TRANSIT_API=https://api.transitopia.org/ \
@@ -66,7 +66,7 @@ If you want to try changing any of the datasets used (IDs, map, transit data, et
    npm run data basemap transit cycling
    ```
 
-   - `basemap`: a British Columbia extract of the [Protomaps](https://protomaps.com/) daily build (about a 2 GB download), plus its fonts and icons. Skipped once it exists.
+   - `basemap`: an extract of the [Protomaps](https://protomaps.com/) daily build covering British Columbia, Alberta and Washington (about a 3.3 GB download), plus its fonts and icons. Skipped once it exists.
    - `transit`: fetches the latest GTFS feeds and the roads buses use, then builds the timetables, the track network, the route tiles, and the dispatched train runs.
    - `cycling`: downloads the cycling data we extract from OpenStreetMap each day (about 20 MB) and builds its tiles. See [packages/cycling-core](./packages/cycling-core/README.md).
 

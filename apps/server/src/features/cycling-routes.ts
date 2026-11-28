@@ -1,6 +1,6 @@
 // Bike routes in the database (apps/server/README.md#cycling-routes): the server loads each cycling
-// build's routes (var/cycling/<area>/routes.json, packages/cycling-core/README.md#bike-routes) after
-// the data build, replacing the area's previous ones, gives them `cr` IDs in the feature registry
+// build's routes (var/cycling/routes.json, packages/cycling-core/README.md#bike-routes) after the
+// data build, replacing the previous build's, gives them `cr` IDs in the feature registry
 // by their ref (`osm-relation:<id>`), and answers a route card's GET /cycling/routes/<key>.
 
 import { randomFillSync } from "node:crypto";
@@ -33,9 +33,9 @@ export interface LoadedRoutes {
 }
 
 /**
- * Load a build's routes, replacing its area's, and reconcile the registry's cycling routes with
- * every area's (always: `features -- pull` replaces a local registry): in one transaction holding
- * the registry lock.
+ * Load a build's routes, replacing the previous build's, and reconcile the registry's cycling
+ * routes with them (always: `features -- pull` replaces a local registry): in one transaction
+ * holding the registry lock.
  */
 export async function loadCyclingRoutes(
   db: Db,
@@ -50,7 +50,6 @@ export async function loadCyclingRoutes(
     const had = await tx
       .selectFrom("cycling_builds")
       .select("built_at")
-      .where("area", "=", file.area)
       .executeTakeFirst();
     const loaded = had?.built_at.getTime() !== new Date(file.builtAt).getTime();
     if (loaded) await replaceBuild(tx, file, entries);
@@ -62,18 +61,18 @@ export async function loadCyclingRoutes(
   });
 }
 
-/** Replace an area's routes with a build's. */
+/** Replace the routes with a build's. */
 async function replaceBuild(
   tx: Db,
   file: CyclingRoutesFile,
   entries: (readonly [number, CyclingRoute])[],
 ): Promise<void> {
-  // The area's routes and members go with its build (on delete cascade).
-  await tx.deleteFrom("cycling_builds").where("area", "=", file.area).execute();
+  // Members go with their routes (on delete cascade).
+  await tx.deleteFrom("cycling_routes").execute();
+  await tx.deleteFrom("cycling_builds").execute();
   await tx
     .insertInto("cycling_builds")
     .values({
-      area: file.area,
       osm_file: file.osm.file,
       osm_timestamp: file.osm.timestamp,
       built_at: file.builtAt,
@@ -84,7 +83,6 @@ async function replaceBuild(
       .insertInto("cycling_routes")
       .values(
         entries.slice(i, i + CHUNK).map(([id, r]) => ({
-          area: file.area,
           relation_id: id,
           name: r.name ?? null,
           ref: r.ref ?? null,
@@ -98,7 +96,6 @@ async function replaceBuild(
       .execute();
   const members = entries.flatMap(([id, r]) =>
     (r.subroutes ?? []).map((child, position) => ({
-      area: file.area,
       parent: id,
       child,
       position,
@@ -111,7 +108,7 @@ async function replaceBuild(
       .execute();
 }
 
-/** The registry's cycling routes matched to every area's (packages/cycling-core/src/reconcile.ts). */
+/** The registry's cycling routes matched to the build's (packages/cycling-core/src/reconcile.ts). */
 async function reconcileRegistry(
   tx: Db,
   random: (b: Uint8Array) => Uint8Array,
@@ -128,14 +125,12 @@ async function reconcileRegistry(
                    where c.feature_id = f.id and c.action = 'rename') as renamed
     from features f join feature_refs r on r.feature_id = f.id and r.scheme = ${SCHEME}
     where f.kind = 'cycling-route' and f.status <> 'merged'`.execute(tx);
-  // A relation in several areas' builds is named by the first area's.
   const present = new Map<number, string>();
   for (const r of await tx
     .selectFrom("cycling_routes")
     .select(["relation_id", "name", "ref"])
-    .orderBy("area")
     .execute())
-    if (!present.has(r.relation_id)) present.set(r.relation_id, routeTitle(r));
+    present.set(r.relation_id, routeTitle(r));
   const d = reconcileRoutes(
     registered.rows.map((r) => ({
       id: r.id,
@@ -195,7 +190,6 @@ async function reconcileRegistry(
 }
 
 interface RouteRow {
-  area: string;
   relation_id: number;
   name: string | null;
   ref: string | null;
@@ -207,10 +201,9 @@ interface RouteRow {
   feature_id: string;
 }
 
-/** Routes by relation in an area, with their active features (those without one are left out). */
+/** Routes by relation, with their active features (those without one are left out). */
 async function routeRows(
   db: Db,
-  area: string,
   relations: readonly number[],
 ): Promise<Map<number, RouteRow>> {
   if (!relations.length) return new Map();
@@ -224,7 +217,6 @@ async function routeRows(
     )
     .innerJoin("features as f", "f.id", "r.feature_id")
     .select([
-      "c.area",
       "c.relation_id",
       "c.name",
       "c.ref",
@@ -235,7 +227,6 @@ async function routeRows(
       "c.bbox",
       "f.id as feature_id",
     ])
-    .where("c.area", "=", area)
     .where("c.relation_id", "in", [...relations])
     .where("f.status", "=", "active")
     .execute();
@@ -255,10 +246,9 @@ const linkOf = (r: RouteRow): CyclingRouteLink => {
 /** Links to routes, in the order of `relations`. */
 async function links(
   db: Db,
-  area: string,
   relations: readonly number[],
 ): Promise<CyclingRouteLink[]> {
-  const rows = await routeRows(db, area, relations);
+  const rows = await routeRows(db, relations);
   return relations.flatMap((id) => {
     const r = rows.get(id);
     return r ? [linkOf(r)] : [];
@@ -268,11 +258,10 @@ async function links(
 /** A route's parents (ascending) or subroutes (in member order). */
 async function members(
   db: Db,
-  area: string,
   relation: number,
   up: boolean,
 ): Promise<number[]> {
-  const q = db.selectFrom("cycling_route_members").where("area", "=", area);
+  const q = db.selectFrom("cycling_route_members");
   return (
     up ?
       await q
@@ -305,17 +294,14 @@ export async function cyclingRouteDetail(
     .executeTakeFirst();
   if (!ref) return undefined;
   const relation = Number(ref.ref);
-  const at = await db
-    .selectFrom("cycling_routes as c")
-    .innerJoin("cycling_builds as b", "b.area", "c.area")
-    .select(["c.area", "b.built_at"])
-    .where("c.relation_id", "=", relation)
-    .orderBy("c.area")
+  const build = await db
+    .selectFrom("cycling_builds")
+    .select("built_at")
     .executeTakeFirst();
-  if (!at) return undefined;
-  const route = (await routeRows(db, at.area, [relation])).get(relation);
+  if (!build) return undefined;
+  const route = (await routeRows(db, [relation])).get(relation);
   if (!route) return undefined;
-  const parents = await members(db, at.area, relation, true);
+  const parents = await members(db, relation, true);
   // Every route above it, nearest first, each once (OSM's nesting can loop).
   const ancestors: number[] = [];
   const seen = new Set([relation]);
@@ -325,7 +311,7 @@ export async function cyclingRouteDetail(
       if (seen.has(p)) continue;
       seen.add(p);
       ancestors.push(p);
-      next.push(...(await members(db, at.area, p, true)));
+      next.push(...(await members(db, p, true)));
     }
     level = next;
   }
@@ -336,13 +322,9 @@ export async function cyclingRouteDetail(
     lengthM: route.length_m,
     comfortM: route.comfort_m as ComfortLengths,
     ferryM: route.ferry_m,
-    parents: await links(db, at.area, parents),
-    ancestors: await links(db, at.area, ancestors),
-    subroutes: await links(
-      db,
-      at.area,
-      await members(db, at.area, relation, false),
-    ),
-    builtAt: at.built_at.toISOString(),
+    parents: await links(db, parents),
+    ancestors: await links(db, ancestors),
+    subroutes: await links(db, await members(db, relation, false)),
+    builtAt: build.built_at.toISOString(),
   };
 }

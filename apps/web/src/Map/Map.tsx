@@ -17,10 +17,14 @@ import {
   type MapType,
 } from "./MapUtils.ts";
 
-/** Where the basemap has tiles (BC, docs/DESIGN.md#feeds-operators-and-rail-networks), with some margin. */
+/**
+ * Where the basemap has tiles (British Columbia, Alberta and Washington,
+ * docs/DESIGN.md#feeds-operators-and-rail-networks), with some margin: Washington's southern border
+ * (45.5°) to BC's and Alberta's northern (60°), BC's western coast to Alberta's eastern border (110°).
+ */
 const MAX_BOUNDS: [[number, number], [number, number]] = [
-  [-142, 46],
-  [-112, 62],
+  [-142, 44.5],
+  [-108.5, 62],
 ];
 const DEFAULT_VIEW = {
   center: [-123.135, 49.272] as [number, number],

@@ -209,16 +209,15 @@ export interface Database {
     created_at: DefaultTimestamp;
     resolved_at: Timestamp | null;
   };
-  // Bike routes from the latest cycling build of each area (migrations/004_cycling_routes.sql).
+  // Bike routes from the latest cycling build (migrations/008_cycling_one_area.sql).
   cycling_builds: {
-    area: string;
+    one: Generated<boolean>;
     osm_file: string;
     osm_timestamp: Timestamp;
     built_at: Timestamp;
     loaded_at: DefaultTimestamp;
   };
   cycling_routes: {
-    area: string;
     relation_id: number;
     name: string | null;
     ref: string | null;
@@ -232,7 +231,6 @@ export interface Database {
     bbox: number[] | null;
   };
   cycling_route_members: {
-    area: string;
     parent: number;
     child: number;
     position: number;

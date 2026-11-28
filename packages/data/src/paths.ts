@@ -96,27 +96,25 @@ export const PUBLIC_DATA_DIR = join(PUBLIC_DIR, "data");
 /** var/public/data as uploaded, its text files compressed (apps/server/src/jobs/publish.ts). */
 export const PUBLISH_DATA_DIR = join(VAR_DIR, "publish", "data");
 
-/** Where the cycling map's files for an area (config/cycling/cycling.json → area.id) are, on disk. */
-export function cyclingPaths(area: string): {
-  /** var/raw/osm-extracts/<area>/: Geofabrik extracts by OSM data date (YYYY-MM-DD.osm.pbf). */
-  extracts: string;
-  /** var/raw/osm-cycling/<area>/: what osmium keeps for the cycling map (<date>.opl.gz, latest.json). */
+/** Where the cycling map's files are, on disk. */
+export const CYCLING_PATHS: {
+  /** var/raw/osm-extracts/<extract>/: each Geofabrik extract by OSM data date (YYYY-MM-DD.osm.pbf). */
+  extracts: (extract: string) => string;
+  /** var/raw/osm-cycling/: what osmium keeps for the cycling map (<date>-<hash>.opl.gz, latest.json). */
   osm: string;
   /** Published: index.json, tiles/<hash>.pmtiles (packages/cycling-core/README.md#published-files). */
   out: string;
-  /** var/cycling/<area>/lookup.json: the latest build's OSM refs, for the feature resolver (packages/cycling-core/README.md#lookup). */
+  /** var/cycling/lookup.json: the latest build's OSM refs, for the feature resolver (packages/cycling-core/README.md#lookup). */
   lookup: string;
-  /** var/cycling/<area>/routes.json: the latest build's bike routes, for the server's database (packages/cycling-core/README.md#bike-routes). */
+  /** var/cycling/routes.json: the latest build's bike routes, for the server's database (packages/cycling-core/README.md#bike-routes). */
   routes: string;
-} {
-  return {
-    extracts: join(RAW_DIR, "osm-extracts", area),
-    osm: join(RAW_DIR, "osm-cycling", area),
-    out: join(PUBLIC_DIR, cyclingDataPath(area)),
-    lookup: join(VAR_DIR, "cycling", area, "lookup.json"),
-    routes: join(VAR_DIR, "cycling", area, "routes.json"),
-  };
-}
+} = {
+  extracts: (extract) => join(RAW_DIR, "osm-extracts", extract),
+  osm: join(RAW_DIR, "osm-cycling"),
+  out: join(PUBLIC_DIR, cyclingDataPath()),
+  lookup: join(VAR_DIR, "cycling", "lookup.json"),
+  routes: join(VAR_DIR, "cycling", "routes.json"),
+};
 
 /** Where a feed's files are, on disk. */
 export function feedPaths(feed: string): {

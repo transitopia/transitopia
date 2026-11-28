@@ -11,11 +11,7 @@ import {
   type CyclingLookup,
 } from "@transitopia/cycling-core/lookup.ts";
 import { CYCLING_INDEX } from "@transitopia/cycling-core/published.ts";
-import {
-  cyclingPaths,
-  readCyclingConfig,
-  readJson,
-} from "@transitopia/data/paths.ts";
+import { CYCLING_PATHS, readJson } from "@transitopia/data/paths.ts";
 
 export type FindCyclingFeature = (
   key: string,
@@ -26,8 +22,7 @@ export function cyclingFeatures(): FindCyclingFeature {
   let loaded: { at: number; lookup: CyclingLookup } | undefined;
   let loading: Promise<typeof loaded> | undefined;
   const load = async (): Promise<typeof loaded> => {
-    const { area } = await readCyclingConfig();
-    const paths = cyclingPaths(area.id);
+    const paths = CYCLING_PATHS;
     // The build writes the lookup before the index, so a newer index means both are in place.
     const indexPath = join(paths.out, CYCLING_INDEX);
     const at = await stat(indexPath).then(
