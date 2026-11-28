@@ -15,6 +15,8 @@ export const VIEWS: readonly TransitView[] = [
   { name: "Central Okanagan", bounds: [-119.64, 49.82, -119.38, 49.95] },
   // Abbotsford and Mission to Chilliwack.
   { name: "Fraser Valley", bounds: [-122.4, 49.0, -121.9, 49.2] },
+  // The CTrain, Tuscany and Somerset to Saddletowne and 69 Street.
+  { name: "Calgary", bounds: [-114.25, 50.88, -113.9, 51.16] },
   // Langford to Swartz Bay and UVic.
   { name: "Greater Victoria", bounds: [-123.52, 48.41, -123.3, 48.69] },
   // BC Transit's merged feeds, each by its biggest town: downtown Nanaimo to Woodgrove.
