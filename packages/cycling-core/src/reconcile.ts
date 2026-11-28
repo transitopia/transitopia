@@ -19,7 +19,7 @@ export interface RouteDecisions {
   rename: { id: string; name: string }[];
   /** Retired features whose relation is back. */
   reactivate: string[];
-  /** Active features whose relation is in no area's build. */
+  /** Active features whose relation is in no build. */
   retire: string[];
 }
 

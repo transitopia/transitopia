@@ -41,7 +41,6 @@ const build = (
     "4": route({ name: "Loop", subroutes: [3], parents: [3] }),
   },
 ): CyclingRoutesFile => ({
-  area: "british-columbia",
   osm: { file: "2026-10-28-x.opl.gz", timestamp: "2026-10-28T00:00:00Z" },
   builtAt: new Date(Date.UTC(2026, 9, 28, 0, 0, ++built)).toISOString(),
   routes,

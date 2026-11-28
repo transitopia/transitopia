@@ -1,11 +1,11 @@
 // Build the cycling tiles and bike routes (packages/cycling-core/README.md#building-the-tiles) from the
-// newest cycling OSM file in var/raw/osm-cycling/<area>/ (gzipped OPL with way node locations:
+// newest cycling OSM file in var/raw/osm-cycling/ (gzipped OPL with way node locations:
 // pipelines/fetch-cycling-osm.ts fetches the published one, pipelines/extract-cycling-osm.ts makes
 // one with osmium): packages/cycling-core classifies the ways and joins them into chains, and
 // tippecanoe tiles them. Files are named by their content; index.json names the current ones, and
 // files it no longer names are removed (the published copies stay for clients holding an older index).
-// Output: var/public/data/cycling/<area>/{index.json, tiles/<hash>.pmtiles}, and, not published,
-// var/cycling/<area>/lookup.json for the server's feature resolver and routes.json for its database.
+// Output: var/public/data/cycling/{index.json, tiles/<hash>.pmtiles}, and, not published,
+// var/cycling/lookup.json for the server's feature resolver and routes.json for its database.
 // Needs tippecanoe 2.17 or later (TIPPECANOE names it if it isn't on the PATH).
 //
 //   tsx pipelines/build-cycling.ts
@@ -34,7 +34,7 @@ import {
 } from "@transitopia/cycling-core/tiles.ts";
 import { readCyclingOsm } from "@transitopia/data/osm-extracts.ts";
 import {
-  cyclingPaths,
+  CYCLING_PATHS,
   log,
   readCyclingConfig,
   writeJson,
@@ -77,7 +77,7 @@ async function prune(dir: string, keep: string): Promise<void> {
 
 async function main() {
   const config = await readCyclingConfig();
-  const paths = cyclingPaths(config.area.id);
+  const paths = CYCLING_PATHS;
   const osm = await readCyclingOsm(paths.osm);
   if (!osm)
     throw new Error(
@@ -136,7 +136,6 @@ async function main() {
   // the routes into the database after the build (apps/server/README.md#cycling-routes).
   await writeJson(paths.lookup, cyclingLookup(chains, network.parking));
   const routes: CyclingRoutesFile = {
-    area: config.area.id,
     osm: source,
     builtAt,
     routes: Object.fromEntries(network.routes),

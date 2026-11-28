@@ -1,21 +1,16 @@
 // The cycling map's data: its published files (packages/cycling-core/README.md#published-files),
-// the index for the area in config/cycling/cycling.json, read once a page load, naming the current
-// tiles; and bike routes from the API server (apps/server/README.md#cycling-routes), read as cards
+// the index, read once a page load, naming the current tiles; and bike routes from the API server (apps/server/README.md#cycling-routes), read as cards
 // need them.
 
 import React from "react";
 import { useQueries, useQueryClient } from "@tanstack/react-query";
-import { parseConfig } from "@transitopia/transit-core/config.ts";
 import {
   CYCLING_INDEX,
   cyclingDataPath,
   type CyclingIndex,
 } from "@transitopia/cycling-core/published.ts";
 import type { CyclingRouteDetail } from "@transitopia/cycling-core/routes.ts";
-import cyclingJson from "../../../../config/cycling/cycling.json";
 import { transitApi, transitData } from "../config.ts";
-
-const { area } = parseConfig("cycling", cyclingJson);
 
 /** The current files' absolute URLs. */
 interface CyclingFiles {
@@ -28,7 +23,7 @@ let files: Promise<CyclingFiles> | undefined;
 function loadFiles(): Promise<CyclingFiles> {
   files ??= (async () => {
     const url = new URL(
-      cyclingDataPath(area.id, CYCLING_INDEX),
+      cyclingDataPath(CYCLING_INDEX),
       new URL(transitData, location.href),
     );
     const r = await fetch(url);

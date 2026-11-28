@@ -1,5 +1,5 @@
 // Bike routes (packages/cycling-core/README.md#bike-routes): OSM route and superroute relations, as
-// the build summarises them (var/cycling/<area>/routes.json, which the server loads into the
+// the build summarises them (var/cycling/routes.json, which the server loads into the
 // database) and as the server's GET /cycling/routes/<key> answers for a route card.
 
 /** [west, south, east, north]. */
@@ -28,10 +28,9 @@ export interface CyclingRoute {
   ferryM?: number;
 }
 
-/** var/cycling/<area>/routes.json: an area's bike routes from one build, by relation id. */
+/** var/cycling/routes.json: the bike routes from one build, by relation id. */
 export interface CyclingRoutesFile {
-  area: string;
-  /** The OSM file they were built from (data/osm/<area>/<file>), and when its data is from. */
+  /** The OSM file they were built from (data/osm/cycling/<file>), and when its data is from. */
   osm: { file: string; timestamp: string };
   builtAt: string;
   routes: Record<string, CyclingRoute>;

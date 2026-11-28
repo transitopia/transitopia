@@ -23,7 +23,7 @@ export const basemapAssets: string = absolute(
 
 /**
  * Published data, ending in "/": transit (…/data/feeds/<feed>/manifest.json) and cycling
- * (…/data/cycling/<area>/index.json, CyclingMap/cycling-data.ts).
+ * (…/data/cycling/index.json, CyclingMap/cycling-data.ts).
  */
 export const transitData: string = env.VITE_TRANSIT_DATA ?? "/dev-data/";
 

@@ -966,7 +966,7 @@ export async function resolveKey(
         join feature_refs r on r.scheme = 'osm-relation' and r.namespace = ''
           and r.ref = c.relation_id::text
         where r.feature_id = ${found.id} and c.bbox is not null
-        order by c.area limit 1`
+        limit 1`
         .execute(db)
         .then((r) => r.rows[0]?.bbox)
     : undefined;

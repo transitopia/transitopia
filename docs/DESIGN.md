@@ -22,7 +22,7 @@ Planned work is tracked in [GitHub issues](https://github.com/transitopia/transi
 
 Transitopia is one site with **transit** and **cycling** modes, backed by a long-running server in Canada and a PostgreSQL database for everything we collect and curate.
 
-- **Cycling**: the cycling and micromobility map of British Columbia, built from OpenStreetMap by our own pipeline ([packages/cycling-core](../packages/cycling-core/README.md)).
+- **Cycling**: the cycling and micromobility map of British Columbia and Alberta, built from OpenStreetMap by our own pipeline ([packages/cycling-core](../packages/cycling-core/README.md)).
 - **Transit** (Metro Vancouver, with BC Transit's buses in Greater Victoria, Kelowna and the Fraser Valley to keep the design [multi-feed](#feeds-operators-and-rail-networks)): Our goal is to show every transit mode in real-time on a single map. Currently we show express buses and SeaBus using accurate real-time data, and we do our best to model SkyTrain and West Coast Express based on their schedule. The web app features a time slider covering past, live and projected future service. Corrections, train alerts and a signalling-aware dispatcher refine the schedule where possible.
 - **Walking** is planned for the future.
 
