@@ -97,6 +97,8 @@ const RouteCardBody: React.FC<{
         route.mode === "bus" ? "Bus route"
         : route.mode === "skytrain" ?
           "SkyTrain line"
+        : route.mode === "light-rail" ?
+          "Light rail line"
         : route.mode === "ferry" ?
           "Ferry route"
         : "Commuter rail"

@@ -226,6 +226,7 @@ const cycling = z.strictObject({
 const routeKinds = ["skytrain", "shape", "bus"] as const satisfies RouteKind[];
 const routeModes = [
   "skytrain",
+  "light-rail",
   "ferry",
   "rail",
   "bus",

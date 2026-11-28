@@ -22,13 +22,15 @@ interface Model {
 
 const BUS: Model = { kind: "bus", mode: "bus" };
 const RAIL: Model = { kind: "shape", mode: "rail" };
+const LIGHT_RAIL: Model = { kind: "shape", mode: "light-rail" };
 const FERRY: Model = { kind: "shape", mode: "ferry" };
 
 /**
  * How a route is modelled without an entry in routes.json, from its GTFS route_type (basic and
  * extended types). Buses run on GTFS-RT; rail and ferries along their shapes (track-level rail
- * needs an entry: kind "skytrain"). Anything else (trams, cable cars, demand-responsive service
- * such as type 715) is left out unless routes.json says how to draw it.
+ * needs an entry: kind "skytrain"); light rail, trams and streetcars (0, 900–906: Calgary's CTrain,
+ * Edmonton's LRT, Seattle's Link) along their shapes as mode "light-rail". Anything else (cable
+ * cars, demand-responsive service such as type 715) is left out unless routes.json says how to draw it.
  */
 export function defaultModel(routeType: string | undefined): Model | undefined {
   const t = Number(routeType);
@@ -42,6 +44,7 @@ export function defaultModel(routeType: string | undefined): Model | undefined {
     || (t >= 400 && t < 500)
   )
     return RAIL;
+  if (t === 0 || t === 900 || (t > 900 && t < 907)) return LIGHT_RAIL;
   if (t === 4 || t === 1000 || t === 1200) return FERRY;
   return undefined;
 }

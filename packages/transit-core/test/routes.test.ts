@@ -210,6 +210,9 @@ describe("defaults", () => {
     expect(defaultModel("715")).toBeUndefined();
     expect(defaultModel("2")?.mode).toBe("rail");
     expect(defaultModel("1200")?.mode).toBe("ferry");
+    expect(defaultModel("0")).toEqual({ kind: "shape", mode: "light-rail" });
+    expect(defaultModel("900")?.mode).toBe("light-rail");
+    expect(defaultModel("907")).toBeUndefined();
     expect(defaultModel(undefined)).toBeUndefined();
   });
 });
