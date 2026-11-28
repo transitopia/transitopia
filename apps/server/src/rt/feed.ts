@@ -379,14 +379,15 @@ export class FeedPoller {
     }
   }
 
-  /** Reads `tripRoute` if it isn't read yet (from yesterday on: fixes after midnight report yesterday's trips). */
+  /** Reads `tripRoute` if it isn't read yet: the versions running yesterday and today (fixes after midnight report yesterday's trips). */
   private async loadTripRoutes(): Promise<void> {
     if (this.tripRoute) return;
     try {
-      this.tripRoute = await tripRoutes(
-        this.feed.id,
-        addDays(localDate(Date.now(), this.feed.timezone), -1),
-      );
+      const today = localDate(Date.now(), this.feed.timezone);
+      this.tripRoute = await tripRoutes(this.feed.id, [
+        addDays(today, -1),
+        today,
+      ]);
     } catch (e) {
       this.tripRoute = new Map();
       this.log(

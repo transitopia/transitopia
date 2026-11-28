@@ -82,17 +82,23 @@ export async function stopPositions(
 }
 
 /**
- * GTFS trip_id → route_id in the archived versions still running on or after `from`, the newest
- * version's winning: for real-time vehicles that name only their trip.
+ * GTFS trip_id → route_id on the service dates given (the version each runs on: feedZipFor, the
+ * later date's winning): for real-time vehicles that name only their trip.
  */
 export async function tripRoutes(
   feed: string,
-  from: ServiceDate,
+  dates: readonly ServiceDate[],
   dir = feedPaths(feed).raw,
 ): Promise<Map<string, string>> {
   const out = new Map<string, string>();
-  const zips = (await archivedFeeds(feed, dir)).filter((f) => f.end >= from);
-  for (const z of zips.reverse())
+  const zips = new Map<string, FeedZip>();
+  for (const d of dates) {
+    const z = await feedZipFor(feed, d, dir);
+    if (!z) continue;
+    zips.delete(z.path);
+    zips.set(z.path, z);
+  }
+  for (const z of zips.values())
     for await (const r of readCsv(z.path, "trips.txt"))
       if (r.trip_id && r.route_id) out.set(r.trip_id, r.route_id);
   return out;
