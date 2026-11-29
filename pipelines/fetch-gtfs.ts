@@ -1,6 +1,7 @@
 // Download each feed's latest GTFS static zip (config/feeds/<feed>/feed.json → static.url), a dated
 // snapshot where the provider keeps them, or the exports it merges (static.merge,
-// packages/data/src/gtfs-merge.ts), and archive it by feed_version under
+// packages/data/src/gtfs-merge.ts), with a feed_info.txt written for a feed without one
+// (static.feedInfo, packages/data/src/gtfs-feed-info.ts), and archive it by feed_version under
 // var/raw/gtfs/<feed>/<version dir>/google_transit.zip. Idempotent: an already-archived version is
 // left alone, and so is a download with the same timetable as the newest archived version's: the
 // same files, or the same minus the dates that have passed (BC Transit re-exports every day, under
@@ -17,6 +18,10 @@ import { join } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { ReadableStream as WebReadableStream } from "node:stream/web";
+import {
+  feedInfoFromCalendar,
+  writeWithFeedInfo,
+} from "@transitopia/data/gtfs-feed-info.ts";
 import { mergeGtfs } from "@transitopia/data/gtfs-merge.ts";
 import { readCsvAll, zipSignature } from "@transitopia/data/gtfs-zip.ts";
 import { archivedFeeds, type FeedZip } from "@transitopia/data/gtfs-day.ts";
@@ -92,6 +97,11 @@ export async function fetchGtfs(
   await (url ? download(feed, url, tmp) : latest(feed, tmp));
 
   try {
+    if ("feedInfo" in feed.static && feed.static.feedInfo === "calendar") {
+      const withInfo = tmp.replace(/\.zip$/, "-info.zip");
+      await writeWithFeedInfo(tmp, withInfo, await feedInfoFromCalendar(tmp));
+      await rename(withInfo, tmp);
+    }
     const [info] = await readCsvAll(tmp, "feed_info.txt");
     if (!info?.feed_version || !info.feed_start_date || !info.feed_end_date)
       throw new Error(

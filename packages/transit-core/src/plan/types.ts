@@ -7,7 +7,7 @@ import type { LonLat } from "../geo.ts";
 import type { RouteStops } from "../schedule/stops.ts";
 
 export type RouteKind = "skytrain" | "shape" | "bus";
-export type RouteMode = "skytrain" | "ferry" | "rail" | "bus";
+export type RouteMode = "skytrain" | "light-rail" | "ferry" | "rail" | "bus";
 
 export interface PlanRoute {
   /**
@@ -72,9 +72,9 @@ export function routeShortName(
   return r.shortName ?? r.key;
 }
 
-/** A train line (SkyTrain, commuter rail), as alerts and stations treat it: any rail mode. */
+/** A train line (SkyTrain, light rail, commuter rail), as alerts and stations treat it: any rail mode. */
 export function isTrainLine(r: Pick<PlanRoute, "mode">): boolean {
-  return r.mode === "skytrain" || r.mode === "rail";
+  return r.mode === "skytrain" || r.mode === "light-rail" || r.mode === "rail";
 }
 
 /** Every GTFS route a route is drawn for: its own and any merged into it. */

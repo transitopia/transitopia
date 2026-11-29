@@ -70,7 +70,9 @@ import {
   hubsOf,
   mergeCorrections,
   placeOfStop,
+  shapePathsOf,
 } from "./plans.ts";
+import { PLAN_TILE_LAYERS } from "@transitopia/transit-core/plan/tiles.ts";
 import { RtClient, type RtMode } from "./rt.ts";
 import { AisClient } from "./ais.ts";
 import { LivePoller } from "./live.ts";
@@ -120,6 +122,8 @@ export interface SegmentInfo extends SegmentContext {
     | undefined;
   /** SkyTrain's line pieces (their feature ids in the plan's tiles) it runs along, once they're in. */
   rail: ReadonlySet<number> | undefined;
+  /** Other trains' shape pieces (feature ids in the tiles' `routes` layer, `shapePieces`) it runs along. */
+  shapes: ReadonlySet<number>;
   /** The hubs (`hubsOf`) its places were worked out with. */
   hubs: BusHub[];
   /** Its `sharedDays`, by the date they're from. */
@@ -193,6 +197,9 @@ export class FeedSlot {
   /** SkyTrain pieces last marked as on a combined route (`syncRailFocus`), and for what. */
   private railFocused: ReadonlySet<number> = NO_IDS;
   private railFocusFor: ReadonlySet<number> | undefined;
+  /** Likewise its shape pieces (`shapePieces`). */
+  private shapesFocused: ReadonlySet<number> = NO_IDS;
+  private shapesFocusFor: ReadonlySet<number> | undefined;
   /** Per plan and route: its day types and hourly frequencies (they don't change with the time). */
   private routeDayCache = new WeakMap<PreparedPlan, Map<string, RouteDay[]>>();
   /** Per plan and combined route (`Place` id): what its card and the map's focus need (`segmentInfo`). */
@@ -458,6 +465,10 @@ export class FeedSlot {
         stopIds: [...stops].map((i) => plan.stops[i]!.id),
         corridors: undefined,
         rail: undefined,
+        shapes:
+          segment ?
+            segmentSteps(plan, segment, (p) => shapePathsOf(pp).get(p))
+          : NO_IDS,
         hubs,
         days: {},
         onSegment: (v) => {
@@ -493,22 +504,42 @@ export class FeedSlot {
   }
 
   /**
-   * Keep the combined route's SkyTrain pieces marked (`setRailFocus`): those of the last ones marked
-   * it no longer has unmarked, and after the lines' source was re-created (`invalidateLines`),
-   * every one marked again, since MapLibre keeps state by feature id across new data.
+   * Keep the combined route's SkyTrain pieces and shape pieces marked (`setRailFocus`): those of the
+   * last ones marked it no longer has unmarked, and after the lines' source was re-created
+   * (`invalidateLines`), every one marked again, since MapLibre keeps state by feature id across
+   * new data.
    */
-  syncRailFocus(map: MlMap, want: ReadonlySet<number> = NO_IDS): void {
-    if (want === this.railFocusFor) return;
-    const was = this.railFocused;
-    setRailFocus(
-      map,
-      this.ids,
-      [...was].filter((id) => !want.has(id)),
-      false,
-    );
-    setRailFocus(map, this.ids, want, true);
-    this.railFocused = want;
-    this.railFocusFor = want;
+  syncRailFocus(
+    map: MlMap,
+    want: ReadonlySet<number> = NO_IDS,
+    shapes: ReadonlySet<number> = NO_IDS,
+  ): void {
+    if (want !== this.railFocusFor) {
+      const was = this.railFocused;
+      setRailFocus(
+        map,
+        this.ids,
+        [...was].filter((id) => !want.has(id)),
+        false,
+      );
+      setRailFocus(map, this.ids, want, true);
+      this.railFocused = want;
+      this.railFocusFor = want;
+    }
+    if (shapes !== this.shapesFocusFor) {
+      const layer = PLAN_TILE_LAYERS.routes;
+      const was = this.shapesFocused;
+      setRailFocus(
+        map,
+        this.ids,
+        [...was].filter((id) => !shapes.has(id)),
+        false,
+        layer,
+      );
+      setRailFocus(map, this.ids, shapes, true, layer);
+      this.shapesFocused = shapes;
+      this.shapesFocusFor = shapes;
+    }
   }
 
   /**
@@ -564,6 +595,7 @@ export class FeedSlot {
       this.frequencyLayer = new BusFrequencyLayer(pp.plan, ids);
     this.frequencyLayer?.invalidate(map);
     this.railFocusFor = undefined;
+    this.shapesFocusFor = undefined;
     this.ferryPair = undefined;
     // SkyTrain's track, in the tiles of a feed with track-level rail (they replace its GTFS shapes).
     addTrackLayers(map, ids, pp.plan, opts.theme);

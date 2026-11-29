@@ -8,12 +8,29 @@ import { distM } from "../geo.ts";
 /** Same-named stations closer than this are one station (m). */
 export const STATION_MERGE_M = 400;
 
+/** A feed's rewrite of its stop names before the generic one (feed.json → stationNames). */
+export interface StationNameRule {
+  /** A regular expression (no flags). */
+  match: string;
+  /** Its replacement ($1 for a group). */
+  replace: string;
+}
+
 /**
  * A station's name from a GTFS stop name: "Waterfront Station", "Waterfront Station @ West Coast
- * Express" → "Waterfront".
+ * Express" → "Waterfront". A feed's `rules` apply first, in order, so platforms named by direction
+ * group into one station (Calgary's "NB Anderson CTrain Station" and "SB Anderson CTrain Station").
  */
-export function stationName(stopName: string): string {
-  return stopName.replace(/\s+Station\b.*$/, "").replace(/\s+@.*$/, "");
+export function stationName(
+  stopName: string,
+  rules: readonly StationNameRule[] = [],
+): string {
+  let name = stopName;
+  for (const r of rules) name = name.replace(new RegExp(r.match), r.replace);
+  return name
+    .trim()
+    .replace(/\s+Station\b.*$/, "")
+    .replace(/\s+@.*$/, "");
 }
 
 /**

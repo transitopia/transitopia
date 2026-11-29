@@ -617,6 +617,19 @@ export function addStaticLayers(
   const fadedBrandColor = brandColorOf((r) => fadeColor(r.color, theme));
   const routeColor = focusColor(ids, plan.routes, theme);
   const routeOnFocus = onFocus(ids);
+  // A combined route's stretch along trains' shapes: its pieces have the feature state `focus`
+  // (FeedSlot.syncRailFocus, transit-core plan/tiles.ts → shapePieces) and keep their own colour.
+  const pieceFocused: ExpressionSpecification = [
+    "boolean",
+    ["feature-state", "focus"],
+    false,
+  ];
+  const pieceColor: ExpressionSpecification = [
+    "case",
+    pieceFocused,
+    routeLineColor(ids),
+    routeColor,
+  ];
   const stopFocused = stopOnFocus(ids);
   /** Widths per tier at each zoom; with `only`, zero where it's false. */
   const tierWidth = (
@@ -887,7 +900,7 @@ export function addStaticLayers(
     filter: shapeActive(ids),
     layout: { "line-join": "round", "line-cap": "round" },
     paint: {
-      "line-color": routeColor,
+      "line-color": pieceColor,
       "line-width": ["interpolate", ["linear"], ["zoom"], 9, 1.5, 13, 3, 16, 5],
     },
   });
@@ -899,7 +912,7 @@ export function addStaticLayers(
     layout: { "line-join": "round", "line-cap": "round" },
     paint: {
       "line-color": casing,
-      "line-opacity": casingOpacity(routeOnFocus),
+      "line-opacity": casingOpacity(["any", routeOnFocus, pieceFocused]),
       "line-width": [
         "interpolate",
         ["linear"],
@@ -922,7 +935,7 @@ export function addStaticLayers(
     filter: ["==", ["get", "kind"], "skytrain"],
     layout: { "line-join": "round", "line-cap": "round" },
     paint: {
-      "line-color": routeColor,
+      "line-color": pieceColor,
       "line-width": [
         "interpolate",
         ["linear"],
@@ -936,6 +949,48 @@ export function addStaticLayers(
         18,
         3.5,
       ],
+    },
+  });
+  // A combined route's shape pieces again, on top: the other direction's pieces along the same
+  // street, faded, can come later in the tile and cover them. The same type, source, filter and
+  // layout as the layers beneath, so MapLibre builds one set of buffers for both; elsewhere they're
+  // zero wide (as SkyTrain's focused copies, tracks.ts).
+  const focusedWidth = (stops: [number, number][]): ExpressionSpecification =>
+    [
+      "interpolate",
+      ["linear"],
+      ["zoom"],
+      ...stops.flatMap(([z, w]) => [z, ["case", pieceFocused, w, 0]]),
+    ] as ExpressionSpecification;
+  add({
+    id: L("routes-shape-focus"),
+    type: "line",
+    ...routes,
+    filter: shapeActive(ids),
+    layout: { "line-join": "round", "line-cap": "round" },
+    paint: {
+      "line-color": pieceColor,
+      "line-width": focusedWidth([
+        [9, 1.5],
+        [13, 3],
+        [16, 5],
+      ]),
+    },
+  });
+  add({
+    id: L("routes-skytrain-focus"),
+    type: "line",
+    ...routes,
+    filter: ["==", ["get", "kind"], "skytrain"],
+    layout: { "line-join": "round", "line-cap": "round" },
+    paint: {
+      "line-color": pieceColor,
+      "line-width": focusedWidth([
+        [9, 2],
+        [13, 4.5],
+        [15, 5],
+        [18, 3.5],
+      ]),
     },
   });
   // Express bus stops: a tick in the route colour toward the stop's side of the street (opposite

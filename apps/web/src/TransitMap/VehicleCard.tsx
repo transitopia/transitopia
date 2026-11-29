@@ -40,6 +40,7 @@ export const MODE: Record<
   { eyebrow: (r: PlanRoute) => string; icon: IconId }
 > = {
   skytrain: { eyebrow: (r) => `SkyTrain · ${r.label}`, icon: "train" },
+  "light-rail": { eyebrow: (r) => `Light rail · ${r.label}`, icon: "train" },
   rail: { eyebrow: (r) => `Commuter rail · ${r.label}`, icon: "train" },
   ferry: {
     eyebrow: (r) => `Ferry · ${r.serviceName ?? r.label}`,

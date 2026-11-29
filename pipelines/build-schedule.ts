@@ -529,7 +529,7 @@ export async function buildPlan(
     if (!row) continue;
     stations.push({
       id,
-      name: stationName(row.stop_name!),
+      name: stationName(row.stop_name!, feed.stationNames),
       lon: Number(row.stop_lon),
       lat: Number(row.stop_lat),
       routes: [...rs],

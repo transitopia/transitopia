@@ -32,6 +32,7 @@ const COLORS = {
 const MODE_GROUP: Record<RouteMode, number> = {
   bus: 0,
   skytrain: 1,
+  "light-rail": 1,
   rail: 1,
   ferry: 2,
 };

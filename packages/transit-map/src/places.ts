@@ -247,15 +247,18 @@ export interface PlaceContext {
   /**
    * Other loaded feeds' stops in this station or exchange (the registry puts them in it): their
    * departures, routes and bays join its card (packages/transit-map/README.md#feeds). For a stop,
-   * the same stop in other feeds (docs/DESIGN.md#shared-stops): their departures, routes and stop
-   * numbers join its card.
+   * the same stop in other feeds (docs/DESIGN.md#shared-stops) and its twins in its own
+   * (docs/DESIGN.md#twin-stops): their departures, routes and stop numbers join its card.
    */
   foreign?: ForeignBays[] | undefined;
   /** For a stop in no station or exchange of its own feed's: another feed's that the registry puts it in. */
   foreignParent?: PlaceSnapshot["partOf"];
 }
 
-/** Another feed's stops in a station or exchange, with what its departures are worked out from. */
+/**
+ * Another feed's stops in a station or exchange, or a stop's copies (another feed's, or its twins),
+ * with what their departures are worked out from.
+ */
 export interface ForeignBays {
   pp: PreparedPlan;
   /** Its stop ids. */
@@ -359,13 +362,16 @@ export function placeSnapshot(
         ]),
       ]
     : routesAt(plan, new Set([p.id]));
+  // Once each: a stop's twins can share a route.
   const routes = [
-    ...routeKeys.flatMap((k) => pp.routes.get(k) ?? []),
-    ...foreign.flatMap(({ f }) =>
-      routesAt(f.pp.plan, new Set(f.stops)).flatMap(
-        (k) => f.pp.routes.get(k) ?? [],
+    ...new Set([
+      ...routeKeys.flatMap((k) => pp.routes.get(k) ?? []),
+      ...foreign.flatMap(({ f }) =>
+        routesAt(f.pp.plan, new Set(f.stops)).flatMap(
+          (k) => f.pp.routes.get(k) ?? [],
+        ),
       ),
-    ),
+    ]),
   ];
   const bayStop = (fpp: PreparedPlan, id: string) =>
     fpp.stopById.get(id) ?? { name: id };

@@ -1,6 +1,6 @@
 // A feed's stops matched to OpenStreetMap's bus stops (docs/DESIGN.md#osm-bus-stops): an OSM
 // `highway=bus_stop` node is the same stop as a feed's stop when its `ref` (the number on the sign,
-// several separated by ";") is the stop's code and it's within `matchM`. Matched by code only: a
+// several separated by ";", or "|" as some mappers write them) is the stop's code and it's within `matchM`. Matched by code only: a
 // nearby node without the code may be the stop across the street. The plan build takes a bay's
 // letter from it where the GTFS has none, and the registry records it as an `osm-node:` ref.
 // OSM data © OpenStreetMap contributors, ODbL.
@@ -37,6 +37,9 @@ export interface OsmStopMatch {
   /** How far apart they are (m). */
   m: number;
 }
+
+/** Between a node's refs: OSM's ";", and "|", which Calgary's mappers often use ("5146|6998|8328"). */
+const REF_SEPARATOR = /[;|]/;
 
 /** A bay number or letter as signs show it ("A", "7", "12B"); OSM's local_ref holds other things too ("BC Transit"). */
 const BAY_VALUE = /^(?:[0-9]{1,2}[A-Z]?|[A-Z])$/;
@@ -92,7 +95,7 @@ export function matchOsmStops(
 ): (OsmStopMatch | undefined)[] {
   const byRef = new Map<string, OsmBusStop[]>();
   for (const n of osm)
-    for (const r of (n.tags["ref"] ?? "").split(";")) {
+    for (const r of (n.tags["ref"] ?? "").split(REF_SEPARATOR)) {
       const ref = r.trim();
       if (!ref) continue;
       let list = byRef.get(ref);

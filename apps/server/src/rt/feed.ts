@@ -43,7 +43,8 @@ import {
 } from "@transitopia/transit-core/time.ts";
 import { feedPaths, readFeedConfig } from "@transitopia/data/paths.ts";
 import { routesByGtfsId } from "@transitopia/data/route-ids.ts";
-import { stopPositions } from "@transitopia/data/gtfs-day.ts";
+import { stopPositions, tripRoutes } from "@transitopia/data/gtfs-day.ts";
+import { resolveRouteId, withRealtimeIds } from "./route-ids.ts";
 import type { LonLat } from "@transitopia/transit-core/geo.ts";
 import {
   FreezeWatch,
@@ -94,6 +95,11 @@ export class FeedPoller {
   /** GTFS route_id → our key, for bus routes and train lines (alerts). */
   private alertKeyById = new Map<string, string>();
   private routesLoadedFrom: number | undefined;
+  /**
+   * GTFS trip_id → route_id, read when a positions poll has vehicles naming only their trip
+   * (Calgary Transit's), and again after the timetable changes; undefined until then.
+   */
+  private tripRoute: Map<string, string> | undefined;
   /** Where each stop is, by GTFS stop_id (frozen GPS checks). */
   private stopAt = new Map<string, LonLat>();
   /** Each bus's current run of repeated positions (packages/transit-core/src/rt/stale.ts); none until the config is read. */
@@ -351,8 +357,13 @@ export class FeedPoller {
         this.log(
           `timetable data changed: now tracking ${new Set(map.values()).size} bus routes`,
         );
-      this.routeKeyById = map;
-      this.alertKeyById = alertKeys;
+      // Trip updates and alerts may name routes by their real-time ids (realtime.routeId).
+      this.routeKeyById = withRealtimeIds(map, this.feed.realtime.routeId);
+      this.alertKeyById = withRealtimeIds(
+        alertKeys,
+        this.feed.realtime.routeId,
+      );
+      this.tripRoute = undefined;
       // Fixes can report yesterday's trips' stops after midnight.
       this.stopAt = await stopPositions(
         this.feed.id,
@@ -364,6 +375,23 @@ export class FeedPoller {
     } catch (e) {
       this.log(
         `could not read the timetable manifest (${e instanceof Error ? e.message : String(e)}); run "npm run data:gtfs".`,
+      );
+    }
+  }
+
+  /** Reads `tripRoute` if it isn't read yet: the versions running yesterday and today (fixes after midnight report yesterday's trips). */
+  private async loadTripRoutes(): Promise<void> {
+    if (this.tripRoute) return;
+    try {
+      const today = localDate(Date.now(), this.feed.timezone);
+      this.tripRoute = await tripRoutes(this.feed.id, [
+        addDays(today, -1),
+        today,
+      ]);
+    } catch (e) {
+      this.tripRoute = new Map();
+      this.log(
+        `could not read trips (${e instanceof Error ? e.message : String(e)}); vehicles without a route_id are untracked`,
       );
     }
   }
@@ -409,7 +437,12 @@ export class FeedPoller {
     const today = localDate(Date.now(), this.feed.timezone);
     const rows = changes.map((c) => ({
       tripId: c.tripId,
-      routeId: c.routeId,
+      routeId: resolveRouteId(
+        c.routeId,
+        c.tripId,
+        this.routeKeyById,
+        this.tripRoute,
+      ),
       date: c.startDate && isServiceDate(c.startDate) ? c.startDate : today,
       cancelled: c.cancelled,
       skippedStopIds: c.skippedStopIds,
@@ -460,10 +493,18 @@ export class FeedPoller {
     let onTrips = 0;
     let withDelay = 0;
     const busTrips = new Map<string, string | undefined>();
+    if (decoded.positions.some((p) => p.tripId && !p.routeId))
+      await this.loadTripRoutes();
     for (const p of decoded.positions) {
+      const routeId = resolveRouteId(
+        p.routeId,
+        p.tripId,
+        this.routeKeyById,
+        this.tripRoute,
+      );
       const routeKey =
-        (p.routeId ? this.routeKeyById.get(p.routeId) : undefined)
-        ?? untrackedRouteKey(p.routeId);
+        (routeId ? this.routeKeyById.get(routeId) : undefined)
+        ?? untrackedRouteKey(routeId);
       const v: RtVehicle = {
         id: p.vehicleId,
         routeKey,
@@ -480,7 +521,7 @@ export class FeedPoller {
       const delay = delayFor(this.delays, p.tripId, p.stopSeq);
       if (delay !== undefined) v.delay = delay;
       if (p.tripId) {
-        busTrips.set(p.tripId, p.routeId);
+        busTrips.set(p.tripId, routeId);
         onTrips++;
         if (delay !== undefined) withDelay++;
       }
@@ -511,6 +552,8 @@ export class FeedPoller {
       decoded.headerTs,
       decoded.positions.map((p, i) => ({
         ...p,
+        routeId:
+          p.routeId ?? (p.tripId ? this.tripRoute?.get(p.tripId) : undefined),
         id: p.vehicleId,
         routeKey: isTracked(vehicles[i]!) ? vehicles[i]!.routeKey : undefined,
         ts: vehicles[i]!.ts,

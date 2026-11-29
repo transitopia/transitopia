@@ -21,7 +21,12 @@ import {
   type PublishedTrips,
 } from "../src/plan/published.ts";
 import { CorridorFrequency } from "../src/plan/corridor-frequency.ts";
-import { PLAN_TILE_LAYERS, planTileFeatures } from "../src/plan/tiles.ts";
+import {
+  PLAN_TILE_LAYERS,
+  planTileFeatures,
+  shapePiecePaths,
+  shapePieces,
+} from "../src/plan/tiles.ts";
 import type { PathStep, PlanTrip, ServicePlan } from "../src/plan/types.ts";
 import {
   preparePlan,
@@ -395,11 +400,40 @@ describe("plan tiles", () => {
     const routes = planTileFeatures(fixture()).filter(
       (f) => f.tippecanoe.layer === PLAN_TILE_LAYERS.routes,
     );
-    expect(routes.map((f) => f.properties["route"])).toEqual(["expo"]);
-    expect(routes[0]!.properties).toMatchObject({
-      kind: "skytrain",
-      color: "#0033a0",
-    });
+    // Cut at its stops into pieces, numbered (packages/transit-core/DESIGN.md#plan-tiles).
+    expect(routes.length).toBeGreaterThanOrEqual(2);
+    expect(routes.map((f) => f.id)).toEqual(routes.map((_, i) => i));
+    for (const f of routes)
+      expect(f.properties).toMatchObject({
+        route: "expo",
+        kind: "skytrain",
+        color: "#0033a0",
+      });
+  });
+
+  it("number trains' shape pieces from the plan's core, and give each pattern its path over them", () => {
+    const plan = fixture();
+    const pieces = shapePieces(plan, () => 2010);
+    expect(pieces).toEqual([
+      { id: 0, route: "expo", shape: "s", from: 0, to: 1000 },
+      { id: 1, route: "expo", shape: "s", from: 1000, to: 2000 },
+      { id: 2, route: "expo", shape: "s", from: 2000, to: 2010 },
+    ]);
+    // A shape's length (rounded in the browser) never changes the numbering.
+    expect(shapePieces(plan, () => 1999).map((x) => x.id)).toEqual([0, 1, 2]);
+    // The bus (pattern 1) has none.
+    expect(shapePiecePaths(plan, pieces)).toEqual(
+      new Map([
+        [
+          0,
+          [
+            [0, 0, 1000],
+            [1, 1000, 2000],
+            [2, 2000, 2010],
+          ],
+        ],
+      ]),
+    );
   });
 
   it("draw SkyTrain from its track where the region has it", () => {

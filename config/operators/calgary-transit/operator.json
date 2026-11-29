@@ -1,0 +1,12 @@
+{
+  "$comment": "Calgary Transit (the City of Calgary): the operator of the calgary-transit feed (config/feeds/calgary-transit/). Overrides of the defaults (config/defaults/) for its vehicles; prediction uses the defaults, untested on its data (config/feeds/calgary-transit/OPEN-QUESTIONS.md #1).",
+  "id": "calgary-transit",
+  "name": "Calgary Transit",
+  "kinematics": {
+    "modes": {
+      "bus": {
+        "$length": "Standard 12 m buses (guess). The MAX routes run 18 m articulated buses: their length is set per route in config/feeds/calgary-transit/routes.json (guess; config/feeds/calgary-transit/OPEN-QUESTIONS.md #4)."
+      }
+    }
+  }
+}

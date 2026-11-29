@@ -606,6 +606,7 @@ const PlaceCardBody: React.FC<{
         `Bus bay · ${stationName(place.partOf.name)}`
       : `Bus stop${direction ? ` · ${direction}` : ""}`
     : railRoutes.every((r) => r.mode === "skytrain") ? "SkyTrain station"
+    : railRoutes.every((r) => r.mode === "light-rail") ? "Light rail station"
     : railRoutes.every((r) => r.mode === "ferry") ? "Ferry terminal"
     : "Station";
   const when = (noun: string) =>

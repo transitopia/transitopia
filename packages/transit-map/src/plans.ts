@@ -74,6 +74,10 @@ import {
 } from "@transitopia/transit-core/plan/published.ts";
 import { activeServices } from "@transitopia/transit-core/gtfs/calendar.ts";
 import {
+  shapePiecePaths,
+  shapePieces,
+} from "@transitopia/transit-core/plan/tiles.ts";
+import {
   stationsAndHubs,
   type PlaceOf,
 } from "@transitopia/transit-core/schedule/shared-segment.ts";
@@ -875,6 +879,24 @@ export interface StopFeatures {
   stopsOf: Map<string, string[]>;
 }
 
+const shapePathsCache = new WeakMap<ServicePlan, Map<number, PathStep[]>>();
+/**
+ * Each pattern's path over the pieces of its train's shape in the plan's tiles (`shapePieces`,
+ * numbered as the tiles were from the plan's core and its shapes), for a combined route's stretch.
+ */
+export function shapePathsOf(pp: PreparedPlan): Map<number, PathStep[]> {
+  let c = shapePathsCache.get(pp.plan);
+  if (!c)
+    shapePathsCache.set(
+      pp.plan,
+      (c = shapePiecePaths(
+        pp.plan,
+        shapePieces(pp.plan, (s) => pp.shapeCum.get(s)?.at(-1)),
+      )),
+    );
+  return c;
+}
+
 const stopFeaturesCache = new WeakMap<PlacesFile, StopFeatures>();
 /**
  * A plan's stops by their registry features, from its places file (none without one). A stop
@@ -906,8 +928,10 @@ export function stopFeaturesOf(places: PlacesFile): StopFeatures {
 /**
  * Which loaded feed draws each stop that several of them serve (docs/DESIGN.md#shared-stops): its
  * home feed (the places files' `homes`) where that feed's version has it, else the first feed with
- * it, from each loaded feed's shown version's places file, in the engine's order. Returns, for each
- * feed, its stops another feed draws, and for each of those the stop drawn instead.
+ * it, from each loaded feed's shown version's places file, in the engine's order. A feed's twins
+ * (docs/DESIGN.md#twin-stops), stops of one feed that are one feature, are drawn once too: the first
+ * in its places file. Returns, for each feed, its stops drawn as another stop, and for each of those
+ * the stop drawn instead.
  */
 export function sharedStopOwners(
   feeds: readonly { feed: string; places: PlacesFile | undefined }[],
@@ -930,10 +954,10 @@ export function sharedStopOwners(
     }
   }
   for (const { home, copies } of seen.values()) {
-    if (new Set(copies.map((c) => c.feed)).size < 2) continue;
+    if (copies.length < 2) continue;
     const owner = copies.find((c) => c.feed === home) ?? copies[0]!;
     for (const c of copies)
-      if (c.feed !== owner.feed) out.get(c.feed)!.set(c.stop, owner);
+      if (c !== owner) out.get(c.feed)!.set(c.stop, owner);
   }
   return out;
 }

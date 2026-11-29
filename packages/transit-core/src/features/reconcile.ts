@@ -10,12 +10,17 @@
 //
 // A stop several feeds serve is one feature (docs/DESIGN.md#shared-stops): a new stop that's another
 // feed's stop (`sharedStopMatch`) takes that feature, and `sharedStopMerges` finds the pairs minted
-// apart before, for the server to merge.
+// apart before, for the server to merge. In a feed that publishes a stop per sign (feed.json →
+// sameNameStopsM), its twins are one feature too (docs/DESIGN.md#twin-stops, `twinStopGroups`).
 
 import type { Config } from "../config.ts";
 import { distM, type LonLat } from "../geo.ts";
 import { baseName, bayNumber, groupBays, isBay } from "../plan/exchanges.ts";
-import { groupStations, stationName } from "../plan/stations.ts";
+import {
+  groupStations,
+  stationName,
+  type StationNameRule,
+} from "../plan/stations.ts";
 
 export type ReconcileSettings = Config<"reconcile">;
 
@@ -256,6 +261,54 @@ export function sharedExchangeMerges(
   return out;
 }
 
+/** A stop as `twinStopGroups` sees it. */
+export interface TwinCandidate {
+  id: string;
+  name: string;
+  lon: number;
+  lat: number;
+}
+
+/**
+ * A feed's stops that are one stop with a sign per route (docs/DESIGN.md#twin-stops): the same name
+ * within `m` of each other, every pair of a group (so a row of signs along a block doesn't chain
+ * into one stop). Nearest pairs join first. Returns the groups of two or more, each in the stops'
+ * order. The caller passes only bus stops: rail platforms of one name are different platforms.
+ */
+export function twinStopGroups<T extends TwinCandidate>(
+  stops: readonly T[],
+  m: number,
+): T[][] {
+  const order = new Map(stops.map((s, i) => [s.id, i]));
+  const byName = new Map<string, T[]>();
+  for (const s of stops) {
+    const k = normalizeName(s.name);
+    let l = byName.get(k);
+    if (!l) byName.set(k, (l = []));
+    l.push(s);
+  }
+  const pairs: { a: T; b: T; m: number }[] = [];
+  for (const l of byName.values())
+    for (let i = 0; i < l.length; i++)
+      for (let j = i + 1; j < l.length; j++) {
+        const d = distM(at(l[i]!), at(l[j]!));
+        if (d <= m) pairs.push({ a: l[i]!, b: l[j]!, m: d });
+      }
+  pairs.sort((x, y) => x.m - y.m);
+  const groupOf = new Map<string, T[]>();
+  for (const { a, b } of pairs) {
+    const ga = groupOf.get(a.id) ?? [a];
+    const gb = groupOf.get(b.id) ?? [b];
+    if (ga === gb) continue;
+    if (!ga.every((x) => gb.every((y) => distM(at(x), at(y)) <= m))) continue;
+    const g = [...ga, ...gb];
+    for (const x of g) groupOf.set(x.id, g);
+  }
+  return [...new Set(groupOf.values())]
+    .map((g) => g.sort((x, y) => order.get(x.id)! - order.get(y.id)!))
+    .sort((x, y) => order.get(x[0]!.id)! - order.get(y[0]!.id)!);
+}
+
 /** A merge of one stop into another that's the same physical stop. */
 export interface SharedStopMerge {
   from: string;
@@ -333,6 +386,13 @@ export interface ReconcileInput {
   operator: string;
   /** What the feed's routes are keyed by (feed.json → routeKey), and so matched by: name by default. */
   routeKey?: "name" | "route_id" | undefined;
+  /** How its stop names become station names (feed.json → stationNames), as in the plan. */
+  stationNames?: readonly StationNameRule[] | undefined;
+  /**
+   * Its bus stops of the same name within this many metres are one stop (feed.json →
+   * sameNameStopsM, docs/DESIGN.md#twin-stops). Absent: every stop is its own.
+   */
+  sameNameStopsM?: number | undefined;
   /** The version being reconciled (gtfs_feeds.seq). */
   seq: number;
   /** The feed's previous reconciled version, if any. */
@@ -398,6 +458,11 @@ export interface Decisions {
    * (retiring one means it's gone; the feed says it isn't), each flagged `retired-returned`.
    */
   reactivate: string[];
+  /**
+   * Stops to merge, applied last: twins (docs/DESIGN.md#twin-stops) minted apart, before the feed
+   * had `sameNameStopsM` or before they stood together, into their group's feature.
+   */
+  merge: { from: string; into: string }[];
   flags: Flag[];
 }
 
@@ -471,6 +536,7 @@ export function reconcile(input: ReconcileInput): Decisions {
     extendRefs: [],
     insertRefs: [],
     reactivate: [],
+    merge: [],
     flags: [],
   };
   const features = new Map(snapshot.features.map((f) => [f.id, f]));
@@ -490,14 +556,19 @@ export function reconcile(input: ReconcileInput): Decisions {
   // Present in the previous version: the ref's newest range ends just after it.
   const inPrevious = (r: RegistryRef) =>
     prevSeq !== undefined && r.upper === prevSeq + 1;
-  // A stop's code: its newest stop ref.
-  const codeOf = new Map<string, { code: string; upper: number }>();
+  // A stop's codes: its newest stop refs (twins' features have one per sign).
+  const codesOf = new Map<string, { codes: Set<string>; upper: number }>();
   for (const r of snapshot.refs)
     if (r.scheme === "stop") {
-      const c = codeOf.get(r.featureId);
+      const c = codesOf.get(r.featureId);
       if (!c || r.upper > c.upper)
-        codeOf.set(r.featureId, { code: r.value, upper: r.upper });
+        codesOf.set(r.featureId, { codes: new Set([r.value]), upper: r.upper });
+      else if (r.upper === c.upper) c.codes.add(r.value);
     }
+  const hasCode = (featureId: string, code: string | undefined) => {
+    const c = codesOf.get(featureId);
+    return code === undefined ? c === undefined : (c?.codes.has(code) ?? false);
+  };
 
   const emitted = new Set<string>();
   const ref = (featureId: string, scheme: GtfsScheme, value: string) => {
@@ -593,8 +664,16 @@ export function reconcile(input: ReconcileInput): Decisions {
   }[] = [];
   const stationFeaturesThisVersion = new Set<string>();
   const stationItems = [
-    ...parentStops.map((s) => ({ ...s, name: stationName(s.name), stop: s })),
-    ...standalone.map((s) => ({ ...s, name: stationName(s.name), stop: s })),
+    ...parentStops.map((s) => ({
+      ...s,
+      name: stationName(s.name, input.stationNames),
+      stop: s,
+    })),
+    ...standalone.map((s) => ({
+      ...s,
+      name: stationName(s.name, input.stationNames),
+      stop: s,
+    })),
   ];
   // The current parent of an existing stop (by its gtfs-stop ref).
   const stopFeature = (s: FeedStop) => refFeature("gtfs-stop", s.id, "stop");
@@ -667,12 +746,27 @@ export function reconcile(input: ReconcileInput): Decisions {
     const first = parentStops.find(
       (p) => stationOfParent.get(p.id) === place.id,
     );
-    if (first) refresh(place.id, stationName(first.name), at(first));
+    if (first)
+      refresh(place.id, stationName(first.name, input.stationNames), at(first));
     else refresh(place.id, place.name, at(place));
   }
 
   // --- Stops: by stop_id with the same code, by code, then (without a code) by name and distance.
-  const claimed = new Set<string>();
+  // Twins (docs/DESIGN.md#twin-stops) are one stop: each by its first stop's id.
+  const twinOf = new Map<string, string>();
+  if (input.sameNameStopsM !== undefined)
+    for (const g of twinStopGroups(
+      stops.filter((s) => !s.nonBus),
+      input.sameNameStopsM,
+    ))
+      for (const s of g) twinOf.set(s.id, g[0]!.id);
+  const groupOf = (s: FeedStop) => twinOf.get(s.id) ?? s.id;
+  // A feature is one stop's in a version, or one group of twins'.
+  const claimed = new Map<string, string>();
+  const free = (f: RegistryFeature, s: FeedStop) => {
+    const c = claimed.get(f.id);
+    return c === undefined || c === groupOf(s);
+  };
   const featureOf = new Map<string, string>();
   const existing = new Set<string>();
   const byRule = new Map<string, 1 | 2 | 3 | 4>();
@@ -681,20 +775,19 @@ export function reconcile(input: ReconcileInput): Decisions {
       f,
       rule === 2 ? `stop:${feed}:${s.code}` : `gtfs-stop:${feed}:${s.id}`,
     );
-    claimed.add(f.id);
+    claimed.set(f.id, groupOf(s));
     featureOf.set(s.id, f.id);
     existing.add(s.id);
     byRule.set(s.id, rule);
   };
   for (const s of stops) {
     const f = stopFeature(s);
-    if (f && !claimed.has(f.id) && codeOf.get(f.id)?.code === s.code)
-      claim(s, f, 1);
+    if (f && free(f, s) && hasCode(f.id, s.code)) claim(s, f, 1);
   }
   for (const s of stops) {
     if (featureOf.has(s.id) || !s.code) continue;
     const f = refFeature("stop", s.code, "stop");
-    if (f && !claimed.has(f.id)) claim(s, f, 2);
+    if (f && free(f, s)) claim(s, f, 2);
   }
   // This feed's stops: those it's the home feed of, and those other feeds share with it.
   const withRefs = new Set(snapshot.refs.map((r) => r.featureId));
@@ -719,8 +812,7 @@ export function reconcile(input: ReconcileInput): Decisions {
     if (featureOf.has(s.id) || s.code) continue;
     const f = nearest(
       (byName.get(normalizeName(s.name)) ?? []).filter(
-        (c) =>
-          !claimed.has(c.id) && distM(at(c), at(s)) < settings.stopNameMatchM,
+        (c) => free(c, s) && distM(at(c), at(s)) < settings.stopNameMatchM,
       ),
       at(s),
     );
@@ -740,9 +832,10 @@ export function reconcile(input: ReconcileInput): Decisions {
         lat: s.lat,
         feeds: [{ feed, operator, code: s.code }],
       },
-      sharedNear(s).filter(
-        (c) => !claimed.has(c.id) && features.get(c.id)?.status === "active",
-      ),
+      sharedNear(s).filter((c) => {
+        const f = features.get(c.id);
+        return f?.status === "active" && free(f, s);
+      }),
       settings,
     );
     if (!best) continue;
@@ -812,14 +905,40 @@ export function reconcile(input: ReconcileInput): Decisions {
     for (const id of g.bays) bayParent.set(id, parent);
   }
 
+  // Each group of twins' feature: its first stop's that has one. A twin matched to another feature
+  // (minted apart) merges into it, a new one takes it.
+  const groupFeature = new Map<string, string>();
+  for (const s of stops) {
+    const g = twinOf.get(s.id);
+    const id = featureOf.get(s.id);
+    if (g === undefined || id === undefined) continue;
+    const into = groupFeature.get(g);
+    if (into === undefined) groupFeature.set(g, id);
+    else if (
+      into !== id
+      && features.get(id)?.feedId === feed
+      && features.get(into)?.feedId === feed
+      && !out.merge.some((x) => x.from === id)
+    )
+      out.merge.push({ from: id, into });
+  }
+  /** Features whose name and position this version has set: twins follow their first stop only. */
+  const refreshedStops = new Set<string>();
+
   // --- Mint the new stops, flag what may be wrong, and write every stop's refs.
   for (const s of stops) {
     let id = featureOf.get(s.id);
+    const g = twinOf.get(s.id);
+    if (id === undefined && g !== undefined) {
+      id = groupFeature.get(g);
+      if (id !== undefined) featureOf.set(s.id, id);
+    }
     if (id === undefined) {
       const parent = bayParent.get(s.id) ?? proposed.get(s.id) ?? null;
       id = newFeature("stop", s.name, at(s), parent).id;
       featureOf.set(s.id, id);
-    } else {
+      if (g !== undefined) groupFeature.set(g, id);
+    } else if (existing.has(s.id)) {
       const f = features.get(id)!;
       const rule = byRule.get(s.id)!;
       const how = sharedHow.get(s.id);
@@ -847,7 +966,10 @@ export function reconcile(input: ReconcileInput): Decisions {
           proposed: p,
           parent: f.parentId ?? null,
         });
-      refresh(id, s.name, at(s));
+      if (!refreshedStops.has(id)) {
+        refreshedStops.add(id);
+        refresh(id, s.name, at(s));
+      }
     }
     ref(id, "gtfs-stop", s.id);
     if (s.code) ref(id, "stop", s.code);

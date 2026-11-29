@@ -5,6 +5,7 @@ import {
   sharedStopMatch,
   sharedExchangeMerges,
   sharedStopMerges,
+  twinStopGroups,
   type SharedStop,
   type Decisions,
   type FeedRecords,
@@ -79,9 +80,12 @@ class Registry {
   }
 
   private readonly routeKey: "name" | "route_id" | undefined;
+  /** feed.json → sameNameStopsM (docs/DESIGN.md#twin-stops). */
+  sameNameStopsM: number | undefined;
 
-  constructor(routeKey?: "name" | "route_id") {
+  constructor(routeKey?: "name" | "route_id", sameNameStopsM?: number) {
     this.routeKey = routeKey;
+    this.sameNameStopsM = sameNameStopsM;
   }
 
   run(seq: number, records: FeedRecords): Decisions {
@@ -89,6 +93,7 @@ class Registry {
       feed: "f",
       operator: "op",
       routeKey: this.routeKey,
+      sameNameStopsM: this.sameNameStopsM,
       seq,
       prevSeq: this.prev,
       records,
@@ -118,6 +123,12 @@ class Registry {
     for (const r of d.insertRefs)
       this.refs.push({ ...r, rowId: this.refs.length + 1 });
     this.flags.push(...d.flags);
+    // As mergeInto: the refs move, the feature redirects.
+    for (const m of d.merge) {
+      this.features.get(m.from)!.status = "merged";
+      for (const r of this.refs)
+        if (r.featureId === m.from) r.featureId = m.into;
+    }
     this.prev = seq;
     return d;
   }
@@ -215,6 +226,7 @@ describe("reconcile", () => {
       extendRefs: [],
       insertRefs: [],
       reactivate: [],
+      merge: [],
       flags: [],
     });
   });
@@ -663,5 +675,99 @@ describe("shared stops (docs/DESIGN.md#shared-stops)", () => {
         settings,
       ),
     ).toEqual([{ from: "ex-os", into: "ex-kel", m: 23 }]);
+  });
+});
+
+describe("twin stops (docs/DESIGN.md#twin-stops)", () => {
+  // Calgary's NB Ogden Rd @ 34 Av SE: a sign for the 302 (5864) and one for the 24 (9941), 3 m apart;
+  // EB Ogden Rd @ 34 Av SE (5838) is round the corner.
+  const ogden = (): FeedRecords => ({
+    stops: [
+      stop("5864", "NB Ogden RD @ 34 AV SE", 0, { code: "5864" }),
+      stop("9941", "NB Ogden RD @ 34 AV SE", 3, { code: "9941" }),
+      stop("5838", "EB Ogden RD @ 34 AV SE", 12, { code: "5838" }),
+    ],
+    routes: [],
+  });
+
+  it("groups stops of one name within the distance, every pair of a group", () => {
+    const s = (id: string, name: string, lat: number) => ({
+      id,
+      name,
+      lon: -123,
+      lat: 49 + lat * M,
+    });
+    // Signs every 6 m along a block: the nearest pair joins, the third is 12 m from one of them.
+    expect(
+      twinStopGroups(
+        [
+          s("a", "EB 5 AV SW @ 6 ST SW", 0),
+          s("b", "EB 5 AV SW @ 6 ST SW", 6),
+          s("c", "EB 5 AV SW @ 6 ST SW", 12.5),
+          s("d", "eb 5 av sw @ 6 st sw", 0.5),
+          s("e", "WB 5 AV SW @ 6 ST SW", 1),
+        ],
+        8,
+      ).map((g) => g.map((x) => x.id)),
+    ).toEqual([["a", "b", "d"]]);
+  });
+
+  it("mints one feature for a feed's twins, with both stops' refs", () => {
+    const reg = new Registry(undefined, 8);
+    const d = reg.run(1, ogden());
+    expect(d.mint.map((m) => m.kind)).toEqual(["stop", "stop"]);
+    const f = reg.at("gtfs-stop", "5864", 1)!;
+    expect(reg.at("gtfs-stop", "9941", 1)).toBe(f);
+    expect(reg.at("stop", "9941", 1)).toBe(f);
+    expect(reg.at("gtfs-stop", "5838", 1)).not.toBe(f);
+    // Without the setting, every stop is its own.
+    expect(new Registry().run(1, ogden()).mint).toHaveLength(3);
+  });
+
+  it("carries twins on without minting, moving or flagging anything", () => {
+    const reg = new Registry(undefined, 8);
+    reg.run(1, ogden());
+    const d = reg.run(2, ogden());
+    expect(d.mint).toEqual([]);
+    expect(d.update).toEqual([]);
+    expect(d.insertRefs).toEqual([]);
+    expect(d.merge).toEqual([]);
+    expect(d.flags).toEqual([]);
+  });
+
+  it("gives a new sign its twin's feature", () => {
+    const reg = new Registry(undefined, 8);
+    const v1 = ogden();
+    v1.stops = v1.stops.filter((s) => s.id !== "9941");
+    reg.run(1, v1);
+    const f = reg.at("gtfs-stop", "5864", 1)!;
+    const d = reg.run(2, ogden());
+    expect(d.mint).toEqual([]);
+    expect(reg.at("gtfs-stop", "9941", 2)).toBe(f);
+  });
+
+  it("merges twins minted apart into the first stop's feature", () => {
+    const reg = new Registry();
+    reg.run(1, ogden());
+    const a = reg.at("gtfs-stop", "5864", 1)!;
+    const b = reg.at("gtfs-stop", "9941", 1)!;
+    reg.sameNameStopsM = 8;
+    const d = reg.run(2, ogden());
+    expect(d.mint).toEqual([]);
+    expect(d.merge).toEqual([{ from: b.id, into: a.id }]);
+    expect(reg.at("gtfs-stop", "9941", 2)).toBe(a);
+    expect(reg.run(3, ogden()).merge).toEqual([]);
+  });
+
+  it("never joins rail platforms of one name", () => {
+    const reg = new Registry(undefined, 8);
+    const d = reg.run(1, {
+      stops: [
+        stop("1", "Anderson Station", 0, { nonBus: true }),
+        stop("2", "Anderson Station", 3, { nonBus: true }),
+      ],
+      routes: [],
+    });
+    expect(d.mint.filter((m) => m.kind === "stop")).toHaveLength(2);
   });
 });

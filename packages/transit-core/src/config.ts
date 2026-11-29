@@ -226,20 +226,39 @@ const cycling = z.strictObject({
 const routeKinds = ["skytrain", "shape", "bus"] as const satisfies RouteKind[];
 const routeModes = [
   "skytrain",
+  "light-rail",
   "ferry",
   "rail",
   "bus",
 ] as const satisfies RouteMode[];
 
 /** GTFS routes are selected by name, never by route_id (which changes between feeds). */
+const namePattern = z
+  .string()
+  .min(1)
+  .refine((p) => {
+    try {
+      new RegExp(p);
+      return true;
+    } catch {
+      return false;
+    }
+  }, "expected a regular expression");
 const routeMatch = z
   .strictObject({
     route_long_name: z.string().min(1).exactOptional(),
     route_short_name: z.string().min(1).exactOptional(),
+    /**
+     * A regular expression the whole name must match, ignoring case, for a family of routes in one
+     * entry (Calgary's school routes: "^(69[7-9]|[78]\\d\\d)$"). Allowed in `exclude` only: an
+     * override must match one route.
+     */
+    route_long_name_pattern: namePattern.exactOptional(),
+    route_short_name_pattern: namePattern.exactOptional(),
   })
   .refine(
-    (m) => m.route_long_name !== undefined || m.route_short_name !== undefined,
-    "match needs route_long_name or route_short_name",
+    (m) => Object.keys(m).length > 0,
+    "match needs route_long_name or route_short_name (or a _pattern)",
   );
 
 /**
@@ -250,7 +269,19 @@ const route = z.strictObject({
   /** The route's key, what other config (kinematics, ferries, AIS) and URLs name it by. */
   key: z.string().min(1),
   /** Several: one route drawn for every GTFS route they match (Hullo's one route per direction). */
-  match: z.union([routeMatch, z.array(routeMatch).min(2)]),
+  match: z
+    .union([routeMatch, z.array(routeMatch).min(2)])
+    .refine(
+      (m) =>
+        [m]
+          .flat()
+          .every(
+            (x) =>
+              x.route_long_name_pattern === undefined
+              && x.route_short_name_pattern === undefined,
+          ),
+      "name patterns are for exclude only",
+    ),
   label: z.string().min(1).exactOptional(),
   /** What riders know the service as, where that isn't its operator (`PlanRoute.serviceName`). */
   serviceName: z.string().min(1).exactOptional(),
@@ -472,6 +503,15 @@ const slug = z
 const httpsUrl = z.url({ protocol: /^https$/ });
 const API_KEY_SLOT = "{apiKey}";
 
+/** A regular expression whose first group is the short form of an id (packages/transit-core/src/plan/display.ts). */
+const shortPattern = z.string().refine((p) => {
+  try {
+    return new RegExp(`${p}|`).exec("")!.length > 1;
+  } catch {
+    return false;
+  }
+}, "expected a regular expression with a group");
+
 const feedRealtime = z
   .strictObject({
     /**
@@ -494,6 +534,12 @@ const feedRealtime = z
     extrapolateSlackS: nonNeg,
     /** Overrides of config/server/server.json → tripUpdatesHealth. */
     tripUpdatesHealth: tripUpdatesHealth.partial().exactOptional(),
+    /**
+     * How a static route_id becomes the one the real-time feeds use, where they differ: a regular
+     * expression whose first group is the real-time id (Calgary's static "93-20800" is "93" in
+     * trip updates and alerts). Without it, or without a match, the ids are the same.
+     */
+    routeId: shortPattern.exactOptional(),
   })
   .refine(
     (r) =>
@@ -502,15 +548,6 @@ const feedRealtime = z
       ),
     `every URL has ${API_KEY_SLOT} when apiKey is set, and none without it`,
   ) satisfies z.ZodType<CadenceConfig>;
-
-/** A regular expression whose first group is the short form of an id (packages/transit-core/src/plan/display.ts). */
-const shortPattern = z.string().refine((p) => {
-  try {
-    return new RegExp(`${p}|`).exec("")!.length > 1;
-  } catch {
-    return false;
-  }
-}, "expected a regular expression with a group");
 
 const feed = z.strictObject({
   id: slug,
@@ -539,6 +576,11 @@ const feed = z.strictObject({
       url: httpsUrl,
       /** A dated snapshot ({date}: YYYY-MM-DD), where the provider keeps them. */
       historyUrl: z.string().includes("{date}").exactOptional(),
+      /**
+       * For a feed published without feed_info.txt: fetch-gtfs writes one, its dates from the
+       * calendar and its version "<start>-<hash of its files>" (packages/data/src/gtfs-feed-info.ts).
+       */
+      feedInfo: z.literal("calendar").exactOptional(),
     }),
     z.strictObject({
       /**
@@ -559,6 +601,32 @@ const feed = z.strictObject({
   realtime: feedRealtime.exactOptional(),
   /** Its vessels' AIS positions, streamed by the server's leader (aisstream.io). */
   ais: feedAis.exactOptional(),
+  /**
+   * Rewrites of its stop names before a station's name is taken from them (plan/stations.ts →
+   * stationName), in order: for platforms named by direction or with notes, so they group into
+   * one station.
+   */
+  stationNames: z
+    .array(
+      z.strictObject({
+        match: z.string().refine((p) => {
+          try {
+            new RegExp(p);
+            return true;
+          } catch {
+            return false;
+          }
+        }, "expected a regular expression"),
+        replace: z.string(),
+      }),
+    )
+    .exactOptional(),
+  /**
+   * Its bus stops of the same name within this many metres are one stop (docs/DESIGN.md#twin-stops):
+   * for a feed that publishes a stop per sign, where each route at a stop has its own sign and code.
+   * One feature, drawn once, with every code on its card.
+   */
+  sameNameStopsM: z.number().positive().exactOptional(),
   /** Overrides of its operator's vehicle settings, for this system's buses (e.g. a fleet of double-deckers). */
   kinematics: kinematicsLayer.exactOptional(),
   /**

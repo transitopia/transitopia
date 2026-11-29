@@ -1630,14 +1630,20 @@ export class TransitEngine {
       : ELSEWHERE;
   }
 
-  /** Keep the open combined route's SkyTrain pieces marked (FeedSlot.syncRailFocus), and no other feed's. */
+  /**
+   * Keep the open combined route's SkyTrain pieces and shape pieces marked (FeedSlot.syncRailFocus),
+   * and no other feed's.
+   */
   private syncRailFocus(): void {
     const info = this.segmentInfo();
-    for (const slot of this.slots)
+    for (const slot of this.slots) {
+      const mine = this.place?.feed === slot.feed;
       slot.syncRailFocus(
         this.map,
-        this.place?.feed === slot.feed ? info?.rail : undefined,
+        mine ? info?.rail : undefined,
+        mine ? info?.shapes : undefined,
       );
+    }
   }
 
   private syncPlaceHighlight(): void {
@@ -2359,7 +2365,7 @@ export class TransitEngine {
    * Other loaded feeds' stops in a station or exchange: those their places files put in it (the
    * Fraser Valley's 66 at Lougheed Station), whose departures join its card
    * (packages/transit-map/README.md#feeds). For a stop, the same stop in other feeds
-   * (docs/DESIGN.md#shared-stops).
+   * (docs/DESIGN.md#shared-stops) and its twins in its own (docs/DESIGN.md#twin-stops).
    */
   private foreignBays(slot: FeedSlot, place: Place): ForeignBays[] {
     const id = this.featureIdOf(slot, place);
@@ -2367,8 +2373,12 @@ export class TransitEngine {
     return this.slots.flatMap((s) => {
       const pp = s.shown;
       const stops =
-        s === slot || !pp ? undefined
-        : place.kind === "stop" ? stopFeatures(pp.plan)?.stopsOf.get(id)
+        !pp ? undefined
+        : place.kind === "stop" ?
+          stopFeatures(pp.plan)
+            ?.stopsOf.get(id)
+            ?.filter((x) => s !== slot || x !== place.id)
+        : s === slot ? undefined
         : baysOf(pp.plan)?.get(id);
       return stops?.length ?
           [{ pp: pp!, stops, corrections: (d) => s.correctionsOn(d) }]
