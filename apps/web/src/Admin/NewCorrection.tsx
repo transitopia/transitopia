@@ -23,10 +23,18 @@ const OBSERVATION_TEMPLATE: ObservationFile = {
   ],
 };
 
-/** Write a new observation set (see the format in config/feeds/translink/observations/README.md). */
-export function NewCorrection() {
+/**
+ * Write a new observation set (see the format in config/feeds/translink/observations/README.md) for
+ * one of the rail networks' feeds.
+ */
+export function NewCorrection({
+  networks,
+}: {
+  networks: readonly { network: string; feed: string }[];
+}) {
   const [open, setOpen] = React.useState(false);
   const [id, setId] = React.useState("");
+  const [feed, setFeed] = React.useState(networks[0]?.feed ?? "");
   const write = useWrite();
   const close = () => {
     setOpen(false);
@@ -52,6 +60,21 @@ export function NewCorrection() {
           onChange={(e) => setId(e.target.value)}
         />
       </label>
+      {networks.length > 1 ?
+        <label className="text-sm">
+          Rail network{" "}
+          <select
+            className="rounded border border-gray-300 bg-transparent px-2 py-1 dark:border-gray-600"
+            value={feed}
+            onChange={(e) => setFeed(e.target.value)}>
+            {networks.map((n) => (
+              <option key={n.feed} value={n.feed}>
+                {n.network} ({n.feed})
+              </option>
+            ))}
+          </select>
+        </label>
+      : null}
       {write.error ?
         <p className={errorText}>{write.error.message}</p>
       : null}
@@ -65,6 +88,7 @@ export function NewCorrection() {
               path: `admin/api/observations/${encodeURIComponent(id)}`,
               method: "PUT",
               body: {
+                feed,
                 title: file.$comment ?? id,
                 file,
               } satisfies z.input<typeof observationSetPut>,

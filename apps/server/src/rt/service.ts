@@ -149,7 +149,7 @@ export interface RtServiceOptions {
    */
   store?: Store | undefined;
   /**
-   * Corrections in the database, which the dispatcher reads. The server always has them; without
+   * Corrections in the database, which the dispatchers read. The server always has them; without
    * them (tests), there's no live dispatch.
    */
   corrections?: CorrectionsRepo | undefined;
@@ -160,10 +160,10 @@ export interface RtServiceOptions {
   /** Called when this process becomes the leader (e.g. to start the scheduled jobs). */
   onLead?: (() => void) | undefined;
   /**
-   * The rail network (packages/data/src/paths.ts → railNetwork): its live dispatch is served under
-   * /networks/<id>/. Without one, it doesn't run.
+   * The rail networks (packages/data/src/paths.ts → railNetworks), each dispatched live and served
+   * under /networks/<id>/.
    */
-  rail?: RailNetwork | undefined;
+  rail?: readonly RailNetwork[] | undefined;
   log?: (msg: string) => void;
 }
 
@@ -175,11 +175,12 @@ export class RtService {
   readonly pollers = new Map<string, FeedPoller>();
   /** The feeds served under /feeds/<id>/. */
   readonly feeds: ReadonlySet<string>;
-  /** The rail network, if this server has one: live dispatch is its. */
-  readonly rail: RailNetwork | undefined;
+  /** The rail networks, whose live dispatch this serves. */
+  readonly rail: readonly RailNetwork[];
   private running = false;
   private startedAt = Date.now();
-  readonly dispatcher: LiveDispatcher | undefined;
+  /** Each rail network's live dispatcher, by network id (none without corrections, or forwarding). */
+  readonly dispatchers = new Map<string, LiveDispatcher>();
   /**
    * Feeds whose vessels report AIS (feed.json → ais), by feed id, each with its stream when this
    * process streams (a key, RT_POLL): its fixes from the one connection they share (`aisStream`).
@@ -202,7 +203,7 @@ export class RtService {
   private onLead: (() => void) | undefined;
 
   constructor(opts: RtServiceOptions = {}) {
-    this.rail = opts.rail;
+    this.rail = opts.rail ?? [];
     this.feeds = new Set(
       (opts.feeds ?? [parseFeed(translinkFeed)]).map((f) => f.id),
     );
@@ -235,21 +236,18 @@ export class RtService {
         }),
       );
     }
-    this.dispatcher =
-      (
-        opts.dispatch === false
-        || opts.forwardTo
-        || !this.rail
-        || !opts.corrections
-      ) ?
-        undefined
-      : new LiveDispatcher({
-          net: this.rail,
-          log: this.log,
-          corrections: opts.corrections,
-          ...(opts.store ? { store: opts.store } : {}),
-          ...(typeof opts.dispatch === "object" ? opts.dispatch : {}),
-        });
+    if (opts.dispatch !== false && !opts.forwardTo && opts.corrections)
+      for (const net of this.rail)
+        this.dispatchers.set(
+          net.network,
+          new LiveDispatcher({
+            net,
+            log: this.log,
+            corrections: opts.corrections.forNetwork(net),
+            ...(opts.store ? { store: opts.store } : {}),
+            ...(typeof opts.dispatch === "object" ? opts.dispatch : {}),
+          }),
+        );
     const aisKey =
       opts.aisApiKey === null || opts.forwardTo || !poll ?
         undefined
@@ -342,7 +340,7 @@ export class RtService {
     this.isLeader = true;
     this.onLead?.();
     // The leader (or a standalone process without a key) dispatches; followers forward to it.
-    this.dispatcher?.start();
+    for (const d of this.dispatchers.values()) d.start();
     for (const [id, a] of this.aisFeeds) {
       if (!a.stream) {
         this.log(
@@ -360,7 +358,7 @@ export class RtService {
   async stop(): Promise<void> {
     this.running = false;
     this.isLeader = false;
-    this.dispatcher?.stop();
+    for (const d of this.dispatchers.values()) d.stop();
     this.aisStream?.stop();
     if (this.leaderRetry) clearTimeout(this.leaderRetry);
     void this.leaderLock?.release();
@@ -563,15 +561,16 @@ export class RtService {
     if (inFeed) return this.handleFeed(inFeed[1]!, inFeed[2]!);
     const inNetwork = /^\/networks\/([^/]+)(\/.*)$/.exec(pathname);
     if (inNetwork) {
-      if (inNetwork[1] !== this.rail?.network)
+      if (!this.rail.some((n) => n.network === inNetwork[1]))
         return json(404, { error: "No such rail network" });
+      const dispatcher = this.dispatchers.get(inNetwork[1]!);
       if (inNetwork[2] === "/live/dispatch")
-        return this.dispatcher ?
-            this.liveResult(this.liveDispatch(this.dispatcher), Date.now())
+        return dispatcher ?
+            this.liveResult(this.liveDispatch(dispatcher), Date.now())
           : json(404, { error: "Live dispatch is off" });
       const dispatch = /^\/dispatch(\/.*)?$/.exec(inNetwork[2]!);
       return dispatch ?
-          this.handleDispatch(dispatch[1] ?? "")
+          this.handleDispatch(dispatcher, dispatch[1] ?? "")
         : json(404, { error: "Not found" });
     }
     // A feed's poller, for the endpoints that take `feed=<id>`.
@@ -634,16 +633,19 @@ export class RtService {
   }
 
   /** Live dispatch: the index of current versions (`rest` empty), or one immutable patch version (`/<date>/<v>.json`). */
-  private async handleDispatch(rest: string): Promise<HttpResult> {
-    if (!this.dispatcher) return json(404, { error: "Live dispatch is off" });
+  private async handleDispatch(
+    dispatcher: LiveDispatcher | undefined,
+    rest: string,
+  ): Promise<HttpResult> {
+    if (!dispatcher) return json(404, { error: "Live dispatch is off" });
     if (rest === "" || rest === "/")
-      return json(200, this.dispatcher.index(), {
+      return json(200, dispatcher.index(), {
         "Cache-Control": "public, max-age=10",
       });
     const m = /^\/(\d{8})\/([0-9a-z]+)\.json$/.exec(rest);
     const patch =
       m && isServiceDate(m[1]!) ?
-        await this.dispatcher.patch(m[1], m[2]!)
+        await dispatcher.patch(m[1], m[2]!)
       : undefined;
     if (!patch) return json(404, { error: "No such dispatch version" });
     return json(200, patch, {

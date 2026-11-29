@@ -293,7 +293,10 @@ export interface RailNetwork {
   timezone: string;
 }
 
-/** Every rail network with each feed on it, by network then feed. */
+/**
+ * Every rail network with each feed on it, by network then feed. A network's dispatch (its patches,
+ * live and built) covers one feed so far: a second feed on a network fails here until it's joint.
+ */
 export async function railNetworks(): Promise<RailNetwork[]> {
   const out: RailNetwork[] = [];
   for (const n of await readNetworks())
@@ -307,6 +310,10 @@ export async function railNetworks(): Promise<RailNetwork[]> {
       if (timezone !== n.timezone)
         throw new Error(
           `Network ${n.id} is in ${n.timezone} and its feed ${feed} in ${timezone}: they have to match`,
+        );
+      if (out.some((x) => x.network === n.id))
+        throw new Error(
+          `Network ${n.id} lists feeds ${n.feeds.join(", ")}: its dispatch covers one feed so far`,
         );
       out.push({ network: n.id, feed, timezone: n.timezone });
     }
@@ -327,19 +334,6 @@ export async function railNetworksArg(
         `No rail network ${id} (config/networks/: ${[...new Set(all.map((n) => n.network))].join(", ")})`,
       );
   return ids.length ? all.filter((n) => ids.includes(n.network)) : all;
-}
-
-/**
- * The rail network, for what supports only one so far: the server's live dispatcher, its corrections
- * and /admin. Fails clearly when there are several (or none).
- */
-export async function railNetwork(): Promise<RailNetwork> {
-  const nets = await railNetworks();
-  if (nets.length !== 1)
-    throw new Error(
-      `Expected exactly one rail network with one feed, found ${nets.length} (${nets.map((n) => `${n.feed} on ${n.network}`).join(", ") || "none"}): the server's live dispatcher, corrections and /admin support one so far`,
-    );
-  return nets[0]!;
 }
 
 /** A rail network's vehicle settings (its feed's). */

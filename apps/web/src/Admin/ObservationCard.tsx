@@ -21,7 +21,7 @@ export function ObservationCard({ row }: { row: ObservationRow }) {
     <article className={`${card} flex flex-col gap-2`}>
       <h3 className="font-medium">{row.title}</h3>
       <p className="text-xs text-gray-600 dark:text-gray-400">
-        {row.id} · {row.body.observations.length} observations ·{" "}
+        {row.id} · {row.feed_id} · {row.body.observations.length} observations ·{" "}
         {row.dates.join(", ")}
         {row.created_by ? ` · from ${row.created_by}` : ""}
       </p>
@@ -56,9 +56,11 @@ export function ObservationCard({ row }: { row: ObservationRow }) {
               {
                 path,
                 method: "PUT",
-                body: { title: row.title, file } satisfies z.input<
-                  typeof observationSetPut
-                >,
+                body: {
+                  feed: row.feed_id,
+                  title: row.title,
+                  file,
+                } satisfies z.input<typeof observationSetPut>,
               },
               { onSuccess: () => setEditing(false) },
             )

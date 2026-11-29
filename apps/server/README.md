@@ -1,6 +1,6 @@
 # Transitopia server
 
-The server behind `api.transitopia.org` (Node, TypeScript, [Hono](https://hono.dev)). It serves real-time data to the site for every feed, and on the leader it polls each feed's GTFS-realtime within its request budget ([docs/DESIGN.md → Feeds, operators and rail networks](../../docs/DESIGN.md#feeds-operators-and-rail-networks)), streams SeaBus AIS, records everything, re-dispatches SkyTrain when corrections change, and runs the scheduled jobs. How it fits with the rest: [docs/DESIGN.md](../../docs/DESIGN.md). Hosting and operations: [deployment/README.md](../../deployment/README.md#the-server-apitransitopiaorg).
+The server behind `api.transitopia.org` (Node, TypeScript, [Hono](https://hono.dev)). It serves real-time data to the site for every feed, and on the leader it polls each feed's GTFS-realtime within its request budget ([docs/DESIGN.md → Feeds, operators and rail networks](../../docs/DESIGN.md#feeds-operators-and-rail-networks)), streams SeaBus AIS, records everything, re-dispatches each rail network (the SkyTrain) when its corrections change, and runs the scheduled jobs. How it fits with the rest: [docs/DESIGN.md](../../docs/DESIGN.md). Hosting and operations: [deployment/README.md](../../deployment/README.md#the-server-apitransitopiaorg).
 
 ```sh
 # the local PostgreSQL (infra/compose.dev.yml), once
@@ -32,7 +32,7 @@ GET /auth/github/login, /auth/github/callback, /auth/me; POST /auth/logout     a
 /admin/api/*                        what /admin shows and changes (admins only)
 ```
 
-`/rt/*`, `/feeds/*` and `/networks/*` are public, with CORS for everyone, and cached at Cloudflare's edge, so server load doesn't grow with visitors. The server serves every feed in `config/feeds/` (and polls those with real time) and the one rail network (other ids are a 404).
+`/rt/*`, `/feeds/*` and `/networks/*` are public, with CORS for everyone, and cached at Cloudflare's edge, so server load doesn't grow with visitors. The server serves every feed in `config/feeds/` (and polls those with real time) and every rail network in `config/networks/` (other ids are a 404).
 
 Where `feed` is a parameter it's required (400 without one, 404 for a feed without real time). `/admin/api` and `/auth` allow only `ALLOWED_ORIGINS`.
 
@@ -64,7 +64,7 @@ The transit map polls one live endpoint per feed it shows, `GET /feeds/<id>/live
 
 ## Live dispatch
 
-`src/rt/dispatch.ts`. The leader runs the [dispatcher](../../packages/transit-core/DESIGN.md#dispatcher) for every date whose observations change (checked every `dispatchCheckS`), in the background. Each result is a version: a patch of the runs that differ from the published build, named by a content hash of its inputs, stored in `dispatch_versions` (by `network_id`) and `var/dispatch-history/<network>/`, and kept. `/networks/<id>/live/dispatch` and `/networks/<id>/dispatch` advertise the current version per date; `/networks/<id>/dispatch/<date>/<version>.json` serves a patch, cacheable forever. A restart reloads them.
+`src/rt/dispatch.ts`. The leader runs a [dispatcher](../../packages/transit-core/DESIGN.md#dispatcher) per rail network, each for every date whose observations (its feed's observation sets) change (checked every `dispatchCheckS`), in the background. Each result is a version: a patch of the runs that differ from the published build, named by a content hash of its inputs, stored in `dispatch_versions` (by `network_id`) and `var/dispatch-history/<network>/`, and kept. `/networks/<id>/live/dispatch` and `/networks/<id>/dispatch` advertise the current version per date; `/networks/<id>/dispatch/<date>/<version>.json` serves a patch, cacheable forever. A restart reloads them.
 
 A patch only fits the build it was dispatched against (`baseBuiltAt`), which is why this server also builds and publishes the transit data (the `data` job below).
 
