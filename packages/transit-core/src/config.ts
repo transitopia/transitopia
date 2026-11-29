@@ -676,6 +676,19 @@ const network = z.strictObject({
   signalling: z.enum(["moving-block"]),
   /** Where its track is fetched from OpenStreetMap (pipelines/fetch-osm.ts). */
   bbox: bounds,
+  /** How its track is tagged in OpenStreetMap (pipelines/fetch-osm.ts, import-osm.ts). */
+  osm: z.strictObject({
+    /**
+     * Its kind of rail in OSM: the `railway=` of its track, the `route=` of its route relations, and
+     * the `<kind>=yes` on its stop positions and platforms.
+     */
+    railway: z.enum(["subway", "light_rail"]),
+    /**
+     * Its lines' OSM route relations: a route key (routes.json) → a regular expression the
+     * relation's name starts with, ignoring case. Track a line's relations list is coloured as it.
+     */
+    lines: z.record(z.string().min(1), namePattern),
+  }),
   /** The feeds whose track-level routes (routes.json → kind "track") run on it. */
   feeds: z
     .array(slug)

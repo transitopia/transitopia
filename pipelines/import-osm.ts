@@ -1,6 +1,6 @@
 // Convert the OSM extract (pipelines/fetch-osm.ts) into our track model (packages/transit-core/DESIGN.md#track-graph):
 //   config/networks/<network>/infrastructure/tracks.generated.geojson   in-service track (committed; don't hand-edit)
-// for --network <id> (default: the one rail network).
+// for each --network <id> (default: every rail network).
 //
 // The network itself (segments, turns, stop positions) is built by packages/transit-core/src/infra/network.ts.
 
@@ -10,17 +10,10 @@ import {
   RAW_DIR,
   log,
   networkPaths,
-  railNetwork,
+  railNetworksArg,
   readNetwork,
 } from "@transitopia/data/paths.ts";
-
-// The rail network (--network <id>; default: the one there is).
-const networkArg = process.argv.indexOf("--network");
-const NETWORK =
-  networkArg >= 0 ?
-    process.argv[networkArg + 1]!
-  : (await railNetwork()).network;
-const INFRA_DIR = networkPaths(NETWORK).infra;
+import type { NetworkInfo } from "@transitopia/transit-core/config.ts";
 import { loadOverrides } from "@transitopia/data/infra.ts";
 import {
   buildNetwork,
@@ -38,12 +31,15 @@ interface OsmRelation {
 }
 type OsmElement = OsmNode | OsmWay | OsmRelation;
 
-function lineOf(name: string | undefined): LineKey | undefined {
-  if (!name) return undefined;
-  if (/^Expo Line/i.test(name)) return "expo";
-  if (/^Millennium Line/i.test(name)) return "millennium";
-  if (/^Canada Line/i.test(name)) return "canada";
-  return undefined;
+/** The line (route key) whose OSM route relation has this name (network.json → osm.lines). */
+function lineMatcher(
+  net: NetworkInfo,
+): (name: string | undefined) => LineKey | undefined {
+  const lines = Object.entries(net.osm.lines).map(
+    ([key, re]) => [key, new RegExp(`^(?:${re})`, "i")] as const,
+  );
+  return (name) =>
+    name ? lines.find(([, re]) => re.test(name))?.[0] : undefined;
 }
 
 function isFuture(tags: Record<string, string>, today: string): boolean {
@@ -56,22 +52,30 @@ function isFuture(tags: Record<string, string>, today: string): boolean {
 }
 
 /**
- * Track ways we model: railway=subway, plus existing SkyTrain track that OSM marks as under
- * construction/disused (e.g. the Braid–Lougheed Expo track, "opening_date 2027-06") when it is still
- * a member of a current route relation. GTFS keeps scheduling both tracks there, so we treat it as in
- * service but flag it (config/networks/skytrain/README.md#braid-and-the-omc4-works).
+ * Track ways we model: its kind of rail (railway=subway, light_rail), plus existing track that OSM
+ * marks as under construction/disused (e.g. the SkyTrain's Braid–Lougheed Expo track, "opening_date
+ * 2027-06") when it is still a member of a current route relation. GTFS keeps scheduling both
+ * tracks there, so we treat it as in service but flag it
+ * (config/networks/skytrain/README.md#braid-and-the-omc4-works).
  */
-function isTrack(w: OsmWay, routeMembers: Set<number>): boolean {
+function isTrack(
+  w: OsmWay,
+  railway: string,
+  routeMembers: Set<number>,
+): boolean {
   const t = w.tags ?? {};
-  if (t.railway === "subway") return true;
+  if (t.railway === railway) return true;
   const underWorks =
-    (t.railway === "construction" && t.construction === "subway")
+    (t.railway === "construction" && t.construction === railway)
     || (t.railway === "disused"
-      && (t["disused:railway"] === "subway" || t.disused === "subway"));
+      && (t["disused:railway"] === railway || t.disused === railway));
   return underWorks && routeMembers.has(w.id);
 }
 
-async function main() {
+async function importNetwork(net: NetworkInfo) {
+  const NETWORK = net.id;
+  const INFRA_DIR = networkPaths(NETWORK).infra;
+  const lineOf = lineMatcher(net);
   const src = join(RAW_DIR, "osm", NETWORK, "latest.json");
   const raw = JSON.parse(await readFile(src, "utf8")) as {
     osm3s?: { timestamp_osm_base?: string };
@@ -99,7 +103,10 @@ async function main() {
   const include = new Set(osmOverrides.includeWays);
   const exclude = new Set(osmOverrides.excludeWays);
   for (const w of allWays.values())
-    if (!exclude.has(w.id) && (include.has(w.id) || isTrack(w, routeMembers)))
+    if (
+      !exclude.has(w.id)
+      && (include.has(w.id) || isTrack(w, net.osm.railway, routeMembers))
+    )
       ways.push(w);
   const wayLines = new Map<number, Set<LineKey>>();
   for (const r of relations) {
@@ -117,8 +124,7 @@ async function main() {
     }
   }
   // OSM's opening_date is a local date, in the network's zone.
-  const { timezone } = await readNetwork(NETWORK);
-  const today = Temporal.Now.plainDateISO(timezone).toString();
+  const today = Temporal.Now.plainDateISO(net.timezone).toString();
   // Track with a future opening_date (e.g. the Broadway Extension) isn't in service yet.
   const current = ways.filter((w) => !isFuture(w.tags ?? {}, today));
   const stopNodes = [...nodes.values()].filter(
@@ -137,7 +143,14 @@ async function main() {
   };
   await mkdir(INFRA_DIR, { recursive: true });
 
-  let base = buildNetwork(current, nodes, wayLines, stopNodes, meta);
+  let base = buildNetwork(
+    current,
+    nodes,
+    wayLines,
+    stopNodes,
+    meta,
+    net.osm.railway,
+  );
   // Track missing from OSM (overrides.addTrack), joined by coordinates.
   const overrides = await loadOverrides(NETWORK);
   if (overrides.addTrack) {
@@ -155,7 +168,12 @@ async function main() {
     join(INFRA_DIR, "tracks.generated.geojson"),
     `${JSON.stringify(base.fc)}\n`,
   );
-  log(`tracks.generated.geojson: ${JSON.stringify(base.stats)}`);
+  log(`${NETWORK}: tracks.generated.geojson: ${JSON.stringify(base.stats)}`);
+}
+
+async function main() {
+  const ids = new Set((await railNetworksArg()).map((n) => n.network));
+  for (const id of ids) await importNetwork(await readNetwork(id));
 }
 
 main().catch((e) => {

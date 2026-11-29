@@ -7,6 +7,11 @@
   "signalling": "moving-block",
   "$bbox": "Where its track is fetched from OpenStreetMap (npm run data:osm), [west, south, east, north]: Metro Vancouver's bbox when the track was last imported, with room for new lines.",
   "bbox": [-123.6, 48.95, -122.45, 49.55],
+  "$osm": "How its track is tagged in OpenStreetMap: railway=subway, and each line's route relations by name (track they list is coloured as that line).",
+  "osm": {
+    "railway": "subway",
+    "lines": { "expo": "Expo Line", "millennium": "Millennium Line", "canada": "Canada Line" }
+  },
   "$feeds": "The feeds whose track-level routes (routes.json → kind \"track\") run on it (config/feeds/<id>/feed.json).",
   "feeds": ["translink"]
 }

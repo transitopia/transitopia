@@ -78,6 +78,8 @@ export function buildNetwork(
   wayLines: Map<number, Set<LineKey>>,
   stopNodes: OsmNode[],
   meta: InfraCollection["metadata"],
+  /** Its kind of rail in OSM (network.json → osm.railway): other track is under works. */
+  railway = "subway",
 ): { fc: InfraCollection; stats: Record<string, number> } {
   // Vertex nodes: way endpoints, nodes shared between ways (or repeated), and tagged nodes.
   const uses = new Map<number, number>();
@@ -141,7 +143,7 @@ export function buildNetwork(
     if (tags.layer) props.layer = Number(tags.layer);
     if (tags.bridge && tags.bridge !== "no") props.bridge = true;
     if (tags.tunnel && tags.tunnel !== "no") props.tunnel = true;
-    if (tags.railway !== "subway") props.works = true;
+    if (tags.railway !== railway) props.works = true;
     segProps.set(p.id, props);
     segCoords.set(p.id, coords);
     segFeatures.push({

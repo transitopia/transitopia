@@ -100,8 +100,8 @@ The heart of the engine. It lives as versioned data in `config/networks/skytrain
 
 **Sourcing**
 
-1. `pipelines/fetch-osm.ts` runs an Overpass query for `railway=subway` ways and `railway=switch` nodes in the rail network's bbox (`network.json` → `bbox`), into `var/raw/osm/<network>/`.
-2. `pipelines/import-osm.ts` converts it into our format (`src/infra/network.ts` builds the topology) and writes `tracks.generated.geojson`. Track with a future `opening_date` (e.g. the Broadway Extension) is left out until it opens.
+1. `pipelines/fetch-osm.ts` runs an Overpass query for the ways of the network's kind of rail (`network.json` → `osm.railway`: `railway=subway` for the SkyTrain, `light_rail` for the CTrain) and `railway=switch` nodes in its bbox (`network.json` → `bbox`), into `var/raw/osm/<network>/`.
+2. `pipelines/import-osm.ts` converts it into our format (`src/infra/network.ts` builds the topology) and writes `tracks.generated.geojson`. Track is coloured by the lines whose OSM route relations list it, matched to route keys by name (`network.json` → `osm.lines`). Track with a future `opening_date` (e.g. the Broadway Extension) is left out until it opens.
 3. **Hand fixes** live in `overrides.json`: switch pairings OSM doesn't encode, excluded ways (e.g. track closed for works), `addTrack` (GeoJSON track missing from OSM, joined by `src/infra/compose.ts`), platform pins and role-based `patternPlatforms` rules (pins for trips that terminate at versus pass through a station, for temporary operations such as the OMC4 works at Braid). They refer to OSM ids and coordinates, never to generated segment ids, so OSM can be re-pulled without losing them.
 4. `npm run validate:infra` checks the result ([Validation](#validation)).
 

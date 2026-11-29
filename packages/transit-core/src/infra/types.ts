@@ -7,7 +7,8 @@ import type { LonLat } from "../geo.ts";
 export type SegmentKind =
   "main" | "pocket" | "tail" | "siding" | "crossover" | "spur" | "yard";
 export type NodeKind = "switch" | "buffer" | "end" | "crossing" | "link";
-export type LineKey = "expo" | "millennium" | "canada";
+/** A track-level route's key (routes.json → key): "expo", "red-line". */
+export type LineKey = string;
 
 /** A segment end: `${segmentId}:0` is its start (first coordinate), `${segmentId}:1` its end. */
 export type SegmentEnd = `${string}:${0 | 1}`;
