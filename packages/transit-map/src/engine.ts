@@ -1630,14 +1630,20 @@ export class TransitEngine {
       : ELSEWHERE;
   }
 
-  /** Keep the open combined route's SkyTrain pieces marked (FeedSlot.syncRailFocus), and no other feed's. */
+  /**
+   * Keep the open combined route's SkyTrain pieces and shape pieces marked (FeedSlot.syncRailFocus),
+   * and no other feed's.
+   */
   private syncRailFocus(): void {
     const info = this.segmentInfo();
-    for (const slot of this.slots)
+    for (const slot of this.slots) {
+      const mine = this.place?.feed === slot.feed;
       slot.syncRailFocus(
         this.map,
-        this.place?.feed === slot.feed ? info?.rail : undefined,
+        mine ? info?.rail : undefined,
+        mine ? info?.shapes : undefined,
       );
+    }
   }
 
   private syncPlaceHighlight(): void {

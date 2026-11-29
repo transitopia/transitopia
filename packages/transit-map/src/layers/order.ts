@@ -23,6 +23,9 @@ const LAYER_ORDER = [
   "routes-shape",
   "routes-skytrain-casing",
   "routes-skytrain",
+  // A combined route's shape pieces (static.ts), over the other direction's.
+  "routes-shape-focus",
+  "routes-skytrain-focus",
   "bus-stops",
   // SkyTrain's track (tracks.ts → addTrackLayers).
   "tracks-yard",

@@ -74,6 +74,10 @@ import {
 } from "@transitopia/transit-core/plan/published.ts";
 import { activeServices } from "@transitopia/transit-core/gtfs/calendar.ts";
 import {
+  shapePiecePaths,
+  shapePieces,
+} from "@transitopia/transit-core/plan/tiles.ts";
+import {
   stationsAndHubs,
   type PlaceOf,
 } from "@transitopia/transit-core/schedule/shared-segment.ts";
@@ -873,6 +877,24 @@ export interface StopFeatures {
   idOf: Map<string, string>;
   /** Feature ID → its stop_ids here (one, unless a feature has two stops in a version). */
   stopsOf: Map<string, string[]>;
+}
+
+const shapePathsCache = new WeakMap<ServicePlan, Map<number, PathStep[]>>();
+/**
+ * Each pattern's path over the pieces of its train's shape in the plan's tiles (`shapePieces`,
+ * numbered as the tiles were from the plan's core and its shapes), for a combined route's stretch.
+ */
+export function shapePathsOf(pp: PreparedPlan): Map<number, PathStep[]> {
+  let c = shapePathsCache.get(pp.plan);
+  if (!c)
+    shapePathsCache.set(
+      pp.plan,
+      (c = shapePiecePaths(
+        pp.plan,
+        shapePieces(pp.plan, (s) => pp.shapeCum.get(s)?.at(-1)),
+      )),
+    );
+  return c;
 }
 
 const stopFeaturesCache = new WeakMap<PlacesFile, StopFeatures>();
