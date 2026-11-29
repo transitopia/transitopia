@@ -383,7 +383,7 @@ const ROUTE_LAYERS = [
   "corridors-overview-idle",
   "routes-shape",
   "routes-shape-inactive",
-  "routes-skytrain",
+  "routes-track",
   ...PICKABLE_TRACK_LAYERS,
 ];
 /**

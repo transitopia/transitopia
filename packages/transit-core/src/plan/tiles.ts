@@ -39,7 +39,7 @@ export const PLAN_TILES_MIN_ZOOM = 10;
 export const PLAN_TILES_MAX_ZOOM = 14;
 
 /** Draw order of routes along their shapes, by kind. */
-const KIND_ORDER: Record<string, number> = { bus: 0, shape: 1, skytrain: 2 };
+const KIND_ORDER: Record<string, number> = { bus: 0, shape: 1, track: 2 };
 
 /** A feature with its tile layer and zooms (tippecanoe's per-feature extension). */
 export type TileFeature = Feature<
@@ -118,9 +118,7 @@ export function planTileFeatures(
     });
   }
   const skip = new Set(
-    rail ?
-      plan.routes.filter((r) => r.kind === "skytrain").map((r) => r.key)
-    : [],
+    rail ? plan.routes.filter((r) => r.kind === "track").map((r) => r.key) : [],
   );
   out.push(
     ...routeFeatures(plan, skip).map((f): TileFeature => ({

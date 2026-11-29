@@ -18,7 +18,7 @@ import { REVENUE_KIND_PENALTY, routePattern } from "../infra/patterns.ts";
 import type { PlatformAssignment } from "../infra/platforms.ts";
 import type { PreparedPlan, PreparedTrip } from "../schedule/engine.ts";
 import {
-  kinematicsFor,
+  trackKinematics,
   minLegTime,
   type KinematicsConfig,
 } from "./kinematics.ts";
@@ -139,8 +139,9 @@ export function buildMovements({
   kin,
 }: BuildInput): MovementsFile {
   const plan = pp.plan;
+  const kinOf = trackKinematics(kin, plan.routes);
   const railRoutes = new Set(
-    plan.routes.filter((r) => r.kind === "skytrain").map((r) => r.key),
+    plan.routes.filter((r) => r.kind === "track").map((r) => r.key),
   );
   const fleetOf = new Map<string, number>();
   ops.fleets.groups.forEach((grp, i) => grp.forEach((l) => fleetOf.set(l, i)));
@@ -303,7 +304,7 @@ export function buildMovements({
     path: Path,
     kind: MoveKind = "turnback",
   ) => {
-    const k = kinematicsFor(kin, "skytrain", line);
+    const k = kinOf(line);
     const subs = splitAtReversals(path.pieces);
     const moving = subs.reduce(
       (s, sub) => s + minLegTime(lengthOf(sub), k, speedFactorFor(kind)),
@@ -542,7 +543,7 @@ export function buildMovements({
     window: { start: number; end: number },
     anchor: "start" | "end",
   ) => {
-    const k = kinematicsFor(kin, "skytrain", line);
+    const k = kinOf(line);
     const subs = splitAtReversals(path.pieces);
     const times = subs.map((s) =>
       minLegTime(lengthOf(s), k, speedFactorFor(kind)),
@@ -621,8 +622,7 @@ export function buildMovements({
     string,
     { from: number; to: number; offset: number }[]
   >();
-  const trainLen = (line: string) =>
-    kinematicsFor(kin, "skytrain", line).length;
+  const trainLen = (line: string) => kinOf(line).length;
   const isFree = (pos: TrackPos, from: number, to: number, len: number) =>
     !(occupied.get(pos.seg) ?? []).some(
       (o) =>

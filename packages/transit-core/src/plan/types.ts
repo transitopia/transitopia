@@ -6,7 +6,7 @@ import type { ServiceCalendar } from "../gtfs/calendar.ts";
 import type { LonLat } from "../geo.ts";
 import type { RouteStops } from "../schedule/stops.ts";
 
-export type RouteKind = "skytrain" | "shape" | "bus";
+export type RouteKind = "track" | "shape" | "bus";
 export type RouteMode = "skytrain" | "light-rail" | "ferry" | "rail" | "bus";
 
 export interface PlanRoute {

@@ -30,7 +30,7 @@ describe("busStopMarkers", () => {
   const plan = {
     routes: [
       { key: "99", kind: "bus" },
-      { key: "expo", kind: "skytrain" },
+      { key: "expo", kind: "track" },
     ],
     stops: [
       {

@@ -223,7 +223,7 @@ const cycling = z.strictObject({
 
 // --- config/feeds/<feed>/routes.json ---
 
-const routeKinds = ["skytrain", "shape", "bus"] as const satisfies RouteKind[];
+const routeKinds = ["track", "shape", "bus"] as const satisfies RouteKind[];
 const routeModes = [
   "skytrain",
   "light-rail",
@@ -676,7 +676,7 @@ const network = z.strictObject({
   signalling: z.enum(["moving-block"]),
   /** Where its track is fetched from OpenStreetMap (pipelines/fetch-osm.ts). */
   bbox: bounds,
-  /** The feeds whose track-level routes (routes.json → kind "skytrain") run on it. */
+  /** The feeds whose track-level routes (routes.json → kind "track") run on it. */
   feeds: z
     .array(slug)
     .min(1)

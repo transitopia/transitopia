@@ -6,7 +6,7 @@
 import type { Dir, TrackPos } from "../infra/graph.ts";
 import type { PreparedPlan } from "../schedule/engine.ts";
 import {
-  kinematicsFor,
+  trackKinematics,
   type Kinematics,
   type KinematicsConfig,
 } from "../movement/kinematics.ts";
@@ -103,7 +103,7 @@ function buildModel(
   opts: ModelOptions,
   run: Run,
 ): TrainModel {
-  const kin = kinematicsFor(kinCfg, "skytrain", run.line);
+  const kin = trackKinematics(kinCfg, pp.plan.routes)(run.line);
   const items: Item[] = [];
   const route: RoutePiece[] = [];
   let G = 0;

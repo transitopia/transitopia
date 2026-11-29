@@ -90,7 +90,7 @@ export function railPaths(
 ): Map<number, PathStep[]> {
   const out = new Map<number, PathStep[]>();
   const rail = new Set(
-    plan.routes.filter((r) => r.mode === "skytrain").map((r) => r.key),
+    plan.routes.filter((r) => r.kind === "track").map((r) => r.key),
   );
   // Each candidate piece: its id, lines, sampled points and bounding box.
   const pieces = lines.features.flatMap((f, id) => {

@@ -282,7 +282,7 @@ export async function readCyclingConfig(): Promise<Config<"cycling">> {
 }
 
 /**
- * A rail network (config/networks/<network>/) and a feed whose track-level routes (kind "skytrain",
+ * A rail network (config/networks/<network>/) and a feed whose track-level routes (kind "track",
  * e.g. TransLink's SkyTrain) run on it (network.json → feeds): what the rail pipelines, run inference
  * and the dispatcher work on (docs/DESIGN.md#feeds-operators-and-rail-networks).
  */
@@ -298,11 +298,9 @@ export async function railNetworks(): Promise<RailNetwork[]> {
   const out: RailNetwork[] = [];
   for (const n of await readNetworks())
     for (const feed of n.feeds) {
-      if (
-        !(await readFeedRoutes(feed)).routes.some((x) => x.kind === "skytrain")
-      )
+      if (!(await readFeedRoutes(feed)).routes.some((x) => x.kind === "track"))
         throw new Error(
-          `Network ${n.id} lists feed ${feed}, which has no track-level routes (routes.json → kind "skytrain")`,
+          `Network ${n.id} lists feed ${feed}, which has no track-level routes (routes.json → kind "track")`,
         );
       // Its service dates are the feed's: a train runs on the plan's dates (feed.json → timezone).
       const { timezone } = await readFeed(feed);

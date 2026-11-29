@@ -52,7 +52,7 @@ const CODE = [
  * Bus-only changes leave it the same.
  */
 function railContent(plan: ServicePlan): unknown {
-  const routes = plan.routes.filter((r) => r.kind === "skytrain");
+  const routes = plan.routes.filter((r) => r.kind === "track");
   const keys = new Set(routes.map((r) => r.key));
   const patterns = plan.patterns.filter((p) => keys.has(p.route));
   const ids = new Set(patterns.map((p) => p.id));
@@ -134,7 +134,7 @@ async function buildNetwork(net: RailNetwork, code: string) {
       continue;
     }
     const railKeys = new Set(
-      plan.routes.filter((r) => r.kind === "skytrain").map((r) => r.key),
+      plan.routes.filter((r) => r.kind === "track").map((r) => r.key),
     );
     const report = mapPlatforms(
       graph,

@@ -107,8 +107,7 @@ export class DispatchContexts {
       pp.plan.trips
         .filter(
           (t) =>
-            pp.routes.get(pp.plan.patterns[t.pattern]!.route)?.kind
-            === "skytrain",
+            pp.routes.get(pp.plan.patterns[t.pattern]!.route)?.kind === "track",
         )
         .map((t) => t.service),
     );

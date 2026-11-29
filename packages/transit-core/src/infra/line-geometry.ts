@@ -25,7 +25,7 @@ import {
 } from "../geo.ts";
 import type { ServicePlan } from "../plan/types.ts";
 import {
-  kinematicsFor,
+  trackKinematics,
   type KinematicsConfig,
 } from "../movement/kinematics.ts";
 import { terminusBerths, trainSpan } from "./berths.ts";
@@ -81,6 +81,7 @@ export function serviceExtents(
   into: ServiceExtents = new Map(),
 ): ServiceExtents {
   const { graph: g, plan } = input;
+  const kinOf = trackKinematics(input.kin, plan.routes);
   const add = (p: PathPiece) => {
     const lo = Math.min(p.from, p.to);
     const hi = Math.max(p.from, p.to);
@@ -100,7 +101,7 @@ export function serviceExtents(
       input.patternPositions,
     );
     for (const hop of hops) for (const p of hop?.pieces ?? []) add(p);
-    const len = kinematicsFor(input.kin, "skytrain", pattern.route).length;
+    const len = kinOf(pattern.route).length;
     // A train at its last stop may wait pulled up to the buffer (terminusBerths' first choice, as
     // run inference allocates it). Other stub tracks it may wait on stay grey (Waterfront's Expo tail).
     const last = positions.at(-1)!;

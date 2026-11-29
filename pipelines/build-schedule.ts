@@ -115,7 +115,7 @@ import {
 } from "@transitopia/transit-core/plan/stations.ts";
 
 /** Shape simplification tolerance (m) by route kind: track-level lines keep more detail. */
-const SIMPLIFY_M: Record<RouteKind, number> = { skytrain: 1, shape: 3, bus: 4 };
+const SIMPLIFY_M: Record<RouteKind, number> = { track: 1, shape: 3, bus: 4 };
 /** Bus shape vertices on a stop that are bumps or spurs to the curb (removeStopSpurs), in metres. */
 const STOP_SPURS: StopSpurLimits = { curbM: 10, spurM: 20 };
 /** Warn when a stop projects further than this from its trip's shape. */
@@ -139,9 +139,10 @@ const STOP_OFFSET_WARN_M = 150;
  * say whether they're drawn in their own colour (`brand`, in place of `category`), and carry their
  * stops and weekday speeds. 20: weekday figures for the regular week in the feed's first 5 weeks
  * (schedule/frequency.ts → regularWeek), not its longest timetable period. 21: bays' letters from
- * OSM where the GTFS has none.
+ * OSM where the GTFS has none. 22: track-level routes are kind "track" (in place of "skytrain"),
+ * whatever their mode.
  */
-const PLAN_FORMAT = 21;
+const PLAN_FORMAT = 22;
 
 const roadsFile = (feed: string) => join(feedPaths(feed).roads, "latest.json");
 

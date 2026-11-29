@@ -61,7 +61,7 @@ async function buildNetwork(net: RailNetwork) {
   const { graph: g, overrides } = await loadGraph(net.network);
   const plan = await loadLatestPlan(net.feed);
   const railKeys = new Set(
-    plan.routes.filter((r) => r.kind === "skytrain").map((r) => r.key),
+    plan.routes.filter((r) => r.kind === "track").map((r) => r.key),
   );
 
   // 1. Topology.

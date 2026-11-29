@@ -93,7 +93,7 @@ function fixture(): ServicePlan {
       {
         key: "expo",
         label: "Expo",
-        kind: "skytrain",
+        kind: "track",
         mode: "skytrain",
         brand: true,
         color: "#0033a0",
@@ -406,7 +406,7 @@ describe("plan tiles", () => {
     for (const f of routes)
       expect(f.properties).toMatchObject({
         route: "expo",
-        kind: "skytrain",
+        kind: "track",
         color: "#0033a0",
       });
   });

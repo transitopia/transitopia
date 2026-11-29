@@ -339,7 +339,7 @@ export function publishPlan(plan: ServicePlan): PlanPublication {
       list.filter(
         (t) =>
           t.start + t.arr.at(-1)! >= DAY_S - LATE_MARGIN_S
-          || kind.get(patterns[t.pattern]!.route) === "skytrain",
+          || kind.get(patterns[t.pattern]!.route) === "track",
       ),
     );
     const add = (file: string, part: PlanTrip[], until: number) => {

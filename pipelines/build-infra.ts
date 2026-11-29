@@ -44,7 +44,7 @@ async function buildNetwork(net: RailNetwork) {
   const ops = await readNetworkConfig("operations", net.network);
   for (const plan of await loadAllPlans(net.feed)) {
     const railKeys = new Set(
-      plan.routes.filter((r) => r.kind === "skytrain").map((r) => r.key),
+      plan.routes.filter((r) => r.kind === "track").map((r) => r.key),
     );
     const report = mapPlatforms(
       graph,

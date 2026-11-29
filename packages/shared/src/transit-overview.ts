@@ -8,7 +8,7 @@ import { PLAN_TILES_MIN_ZOOM } from "@transitopia/transit-core/plan/tiles.ts";
  * Bump when the properties the site's layers read change: the file is named by it, so a cached
  * style never reads tiles of another schema. Not for new geometry (that's every day's build).
  */
-export const OVERVIEW_TILES_VERSION = 2;
+export const OVERVIEW_TILES_VERSION = 3;
 
 /** The tileset's name: `<name>.pmtiles` locally and in the maps bucket, `<name>.json` from the tile worker. */
 export const OVERVIEW_TILES_NAME = `transit-overview-v${OVERVIEW_TILES_VERSION}`;

@@ -38,6 +38,26 @@ export function kinematicsFor(
   return { ...base, ...over };
 }
 
+/**
+ * Each track-level line's kinematics (routes.json → kind "track"), under its route's own mode
+ * (`skytrain`, `light-rail`): what run inference, the dispatcher and playback use.
+ */
+export function trackKinematics(
+  cfg: KinematicsConfig,
+  routes: readonly { key: string; mode: string }[],
+): (line: string) => Kinematics {
+  const cache = new Map<string, Kinematics>();
+  return (line) => {
+    let k = cache.get(line);
+    if (!k) {
+      const route = routes.find((r) => r.key === line);
+      if (!route) throw new Error(`No route ${line} for its kinematics`);
+      cache.set(line, (k = kinematicsFor(cfg, route.mode, line)));
+    }
+    return k;
+  };
+}
+
 /** A solved leg: hold at the origin, then accelerate / cruise / decelerate. */
 export interface LegProfile {
   distance: number;
