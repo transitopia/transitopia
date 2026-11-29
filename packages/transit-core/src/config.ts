@@ -621,6 +621,12 @@ const feed = z.strictObject({
       }),
     )
     .exactOptional(),
+  /**
+   * Its bus stops of the same name within this many metres are one stop (docs/DESIGN.md#twin-stops):
+   * for a feed that publishes a stop per sign, where each route at a stop has its own sign and code.
+   * One feature, drawn once, with every code on its card.
+   */
+  sameNameStopsM: z.number().positive().exactOptional(),
   /** Overrides of its operator's vehicle settings, for this system's buses (e.g. a fleet of double-deckers). */
   kinematics: kinematicsLayer.exactOptional(),
   /**

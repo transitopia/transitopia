@@ -45,7 +45,11 @@ export interface ReconciledVersion extends ApplyResult {
 
 export async function reconcileFeeds(opts: {
   db: Db;
-  feeds: Pick<FeedInfo, "id" | "operator">[];
+  /** Each feed's settings reconciliation reads (`reconcileVersion`). */
+  feeds: Pick<
+    FeedInfo,
+    "id" | "operator" | "routeKey" | "stationNames" | "sameNameStopsM"
+  >[];
   settings: ReconcileSettings;
   /** Matching stops to OSM's bus stops, for their osm-node refs. */
   osmStops: OsmStopSettings;
@@ -123,7 +127,7 @@ export async function reconcileFeeds(opts: {
         prevSeq = v.seq;
         out.push({ feed: feed.id, version: v.version, seq: v.seq, ...result });
         log(
-          `features: ${feed.id} ${v.version}: ${result.minted} minted, ${result.updated} updated, ${result.refsExtended} refs carried on, ${result.refsAdded} added, ${result.reactivated} reactivated, ${result.flagged} flagged (${Date.now() - t0} ms)`,
+          `features: ${feed.id} ${v.version}: ${result.minted} minted, ${result.merged ? `${result.merged} twins merged, ` : ""}${result.updated} updated, ${result.refsExtended} refs carried on, ${result.refsAdded} added, ${result.reactivated} reactivated, ${result.flagged} flagged (${Date.now() - t0} ms)`,
         );
       } finally {
         await zip.cleanup();
@@ -176,7 +180,10 @@ export async function reconcileFeeds(opts: {
 export async function reconcileVersion(
   db: Db,
   v: {
-    feed: Pick<FeedInfo, "id" | "operator" | "routeKey" | "stationNames">;
+    feed: Pick<
+      FeedInfo,
+      "id" | "operator" | "routeKey" | "stationNames" | "sameNameStopsM"
+    >;
     version: string;
     seq: number;
     prevSeq: number | undefined;
@@ -191,6 +198,7 @@ export async function reconcileVersion(
       operator: v.feed.operator,
       routeKey: v.feed.routeKey,
       stationNames: v.feed.stationNames,
+      sameNameStopsM: v.feed.sameNameStopsM,
       seq: v.seq,
       prevSeq: v.prevSeq,
       records: v.records,

@@ -94,4 +94,16 @@ describe("matchOsmStops", () => {
       ),
     ).toEqual([undefined, { node: 1, bay: undefined, m: 11 }]);
   });
+
+  it('reads refs separated by "|" as well as ";"', () => {
+    // Calgary's 5 Av SW @ 8 St SW: one node, a sign per route (OSM node 5054594496).
+    const osm = [node(1, 50, { ref: "5146|6998|8328" })];
+    const at = (code: string) => ({ code, lon: -119.272, lat: 50 });
+    expect(
+      matchOsmStops([at("5146"), at("6998")], osm, settings).map(
+        (m) => m?.node,
+      ),
+    ).toEqual([1, undefined]);
+    expect(matchOsmStops([at("6998")], osm, settings)[0]?.node).toBe(1);
+  });
 });

@@ -63,4 +63,16 @@ describe("sharedStopOwners (docs/DESIGN.md#shared-stops)", () => {
     );
     expect(sharedStopOwners([okanagan]).get(okanagan.feed)).toEqual(new Map());
   });
+
+  it("draws a feed's twins once, as the first in its places file (docs/DESIGN.md#twin-stops)", () => {
+    // Calgary's NB Ogden Rd @ 34 Av SE: a sign for the 302 and one for the 24, one feature.
+    const calgary = places("calgary-transit", {
+      "5864": "st-pb0j07f5-5864",
+      "9941": "st-pb0j07f5-5864",
+      "5838": "st-68s9znz8-5838",
+    });
+    expect(sharedStopOwners([calgary]).get("calgary-transit")).toEqual(
+      new Map([["9941", { feed: "calgary-transit", stop: "5864" }]]),
+    );
+  });
 });

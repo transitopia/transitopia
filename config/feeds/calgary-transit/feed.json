@@ -56,6 +56,8 @@
     { "match": " CTrain\\b", "replace": "" },
     { "match": " (?:Staion|Stn)$", "replace": " Station" }
   ],
+  "$sameNameStopsM": "A stop has a sign per route, each its own GTFS stop with its own code (NB Ogden Rd @ 34 Av SE: 5864 for the 302, 9941 for the 24, 3 m apart on one post; EB 5 Av SW @ 8 St SW: five), so bus stops of one name this close are one stop (docs/DESIGN.md#twin-stops): 125 groups, 264 stops in 20261013-7d453bb2. Separate bays of one name (Anderson LRT Station's, Tuscany Station - Rocky Ridge Terminal's) are 10 m or more apart, room for a bus each. Guess (OPEN-QUESTIONS #8).",
+  "sameNameStopsM": 8,
   "display": {
     "$feedVersion": "Versions are written by fetch-gtfs: the start date and a hash (\"20261013-9c614c44\"); shown as the start date. Trip ids are plain numbers.",
     "feedVersion": "^(\\d{8})-"

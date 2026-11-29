@@ -906,8 +906,10 @@ export function stopFeaturesOf(places: PlacesFile): StopFeatures {
 /**
  * Which loaded feed draws each stop that several of them serve (docs/DESIGN.md#shared-stops): its
  * home feed (the places files' `homes`) where that feed's version has it, else the first feed with
- * it, from each loaded feed's shown version's places file, in the engine's order. Returns, for each
- * feed, its stops another feed draws, and for each of those the stop drawn instead.
+ * it, from each loaded feed's shown version's places file, in the engine's order. A feed's twins
+ * (docs/DESIGN.md#twin-stops), stops of one feed that are one feature, are drawn once too: the first
+ * in its places file. Returns, for each feed, its stops drawn as another stop, and for each of those
+ * the stop drawn instead.
  */
 export function sharedStopOwners(
   feeds: readonly { feed: string; places: PlacesFile | undefined }[],
@@ -930,10 +932,10 @@ export function sharedStopOwners(
     }
   }
   for (const { home, copies } of seen.values()) {
-    if (new Set(copies.map((c) => c.feed)).size < 2) continue;
+    if (copies.length < 2) continue;
     const owner = copies.find((c) => c.feed === home) ?? copies[0]!;
     for (const c of copies)
-      if (c.feed !== owner.feed) out.get(c.feed)!.set(c.stop, owner);
+      if (c !== owner) out.get(c.feed)!.set(c.stop, owner);
   }
   return out;
 }

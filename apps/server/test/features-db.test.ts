@@ -701,3 +701,75 @@ describe.skipIf(!TEST_DATABASE_URL)(
     });
   },
 );
+
+describe.skipIf(!TEST_DATABASE_URL)(
+  "twin stops (docs/DESIGN.md#twin-stops)",
+  () => {
+    let t: TestDb;
+    const seqs: number[] = [];
+
+    beforeAll(async () => {
+      t = await createTestDb();
+      await syncSources(t.db);
+      for (const [i, version] of ["T1", "T2"].entries()) {
+        const r = await t.db
+          .insertInto("gtfs_feeds")
+          .values({
+            feed_id: "translink",
+            version,
+            start_date: `2026-11-0${i + 1}`,
+            end_date: "2026-12-31",
+            fetched_at: new Date(Date.UTC(2026, 10, i + 1)),
+            sha256: "x",
+            bytes: 1,
+            object_key: null,
+          })
+          .returning("seq")
+          .executeTakeFirstOrThrow();
+        seqs.push(r.seq);
+      }
+    });
+    afterAll(() => t?.drop());
+
+    it("merges twins minted apart once the feed has sameNameStopsM, recorded as a merge", async () => {
+      const stops = [
+        stop("5864", "NB Ogden RD @ 34 AV SE", 0, { code: "5864" }),
+        stop("9941", "NB Ogden RD @ 34 AV SE", 3, { code: "9941" }),
+      ];
+      const first = await reconcileVersion(t.db, {
+        feed: FEED,
+        version: "T1",
+        seq: seqs[0]!,
+        prevSeq: undefined,
+        records: { stops, routes: [] },
+        settings: reconcileConfig,
+      });
+      expect(first).toMatchObject({ minted: 2, merged: 0 });
+      const a = (await findFeature(t.db, "stop:translink:5864"))!;
+      const b = (await findFeature(t.db, "stop:translink:9941"))!;
+      expect(b.id).not.toBe(a.id);
+
+      const second = await reconcileVersion(t.db, {
+        feed: { ...FEED, sameNameStopsM: 8 },
+        version: "T2",
+        seq: seqs[1]!,
+        prevSeq: seqs[0],
+        records: { stops, routes: [] },
+        settings: reconcileConfig,
+      });
+      expect(second).toMatchObject({ minted: 0, merged: 1 });
+      expect((await findFeature(t.db, "stop:translink:9941"))!.id).toBe(a.id);
+      // The old ID redirects to the first stop's.
+      expect((await findFeature(t.db, b.id))!.id).toBe(a.id);
+      const change = await t.db
+        .selectFrom("feature_changes")
+        .select(["action", "after"])
+        .where("feature_id", "=", b.id)
+        .executeTakeFirstOrThrow();
+      expect(change).toMatchObject({
+        action: "merge",
+        after: { mergedInto: a.id, twin: true },
+      });
+    });
+  },
+);

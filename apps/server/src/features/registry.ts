@@ -519,6 +519,8 @@ async function mintOne(
 
 export interface ApplyResult {
   minted: number;
+  /** Twins minted apart, merged (docs/DESIGN.md#twin-stops). */
+  merged: number;
   updated: number;
   refsExtended: number;
   refsAdded: number;
@@ -599,8 +601,12 @@ export async function applyDecisions(
       )
       .execute();
   const flagged = await insertFlags(tx, d.flags);
+  // Twins minted apart (docs/DESIGN.md#twin-stops), recorded like an admin's merge.
+  for (const m of d.merge)
+    await mergeInto(tx, m.from, m.into, null, { twin: true });
   return {
     minted: d.mint.length,
+    merged: d.merge.length,
     updated: d.update.length,
     refsExtended: d.extendRefs.length,
     refsAdded: d.insertRefs.length,
