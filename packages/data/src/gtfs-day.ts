@@ -104,6 +104,93 @@ export async function tripRoutes(
   return out;
 }
 
+/** The service_ids running on each date given, from a zip's calendar.txt and calendar_dates.txt. */
+async function servicesOn(
+  zip: string,
+  dates: readonly ServiceDate[],
+): Promise<Map<ServiceDate, Set<string>>> {
+  const calendar = (await readCsvAll(zip, "calendar.txt")).map((r) => ({
+    serviceId: r.service_id!,
+    days: [
+      "monday",
+      "tuesday",
+      "wednesday",
+      "thursday",
+      "friday",
+      "saturday",
+      "sunday",
+    ].map((d) => r[d] === "1"),
+    start: serviceDate(r.start_date!),
+    end: serviceDate(r.end_date!),
+  }));
+  const exceptions = (await readCsvAll(zip, "calendar_dates.txt"))
+    .filter((r) => r.date && (dates as readonly string[]).includes(r.date))
+    .map((r) => ({
+      serviceId: r.service_id!,
+      date: serviceDate(r.date!),
+      type: (r.exception_type === "1" ? 1 : 2) as 1 | 2,
+    }));
+  return new Map(
+    dates.map((d) => [d, activeServices({ calendar, exceptions }, d)]),
+  );
+}
+
+/** A trip's scheduled stop times: stop_sequence and seconds since the service day's start, by sequence. */
+export interface TripStopTimes {
+  seq: Int32Array;
+  /** Arrival (departure where there's none). */
+  s: Int32Array;
+}
+
+/**
+ * Each service date's trips' scheduled stop times (the version each date runs on: feedZipFor), for
+ * real-time feeds that predict times rather than delays. A trip running on several dates shares one
+ * entry.
+ */
+export async function scheduledStopTimes(
+  feed: string,
+  dates: readonly ServiceDate[],
+  dir = feedPaths(feed).raw,
+): Promise<Map<ServiceDate, Map<string, TripStopTimes>>> {
+  const out = new Map<ServiceDate, Map<string, TripStopTimes>>();
+  const byZip = new Map<string, { zip: FeedZip; dates: ServiceDate[] }>();
+  for (const d of dates) {
+    out.set(d, new Map());
+    const z = await feedZipFor(feed, d, dir);
+    if (!z) continue;
+    let e = byZip.get(z.path);
+    if (!e) byZip.set(z.path, (e = { zip: z, dates: [] }));
+    e.dates.push(d);
+  }
+  for (const { zip, dates: ds } of byZip.values()) {
+    const services = await servicesOn(zip.path, ds);
+    // trip_id → the dates it runs on.
+    const tripDates = new Map<string, ServiceDate[]>();
+    for await (const r of readCsv(zip.path, "trips.txt")) {
+      const on = ds.filter((d) => services.get(d)!.has(r.service_id!));
+      if (on.length && r.trip_id) tripDates.set(r.trip_id, on);
+    }
+    const rows = new Map<string, [number, number][]>();
+    for await (const r of readCsv(zip.path, "stop_times.txt")) {
+      if (!tripDates.has(r.trip_id!)) continue;
+      const time = r.arrival_time || r.departure_time;
+      if (!time) continue;
+      let l = rows.get(r.trip_id!);
+      if (!l) rows.set(r.trip_id!, (l = []));
+      l.push([Number(r.stop_sequence), parseGtfsTime(time)]);
+    }
+    for (const [trip, l] of rows) {
+      l.sort((a, b) => a[0] - b[0]);
+      const t: TripStopTimes = {
+        seq: Int32Array.from(l, (x) => x[0]),
+        s: Int32Array.from(l, (x) => x[1]),
+      };
+      for (const d of tripDates.get(trip)!) out.get(d)!.set(trip, t);
+    }
+  }
+  return out;
+}
+
 export interface DayTrip {
   tripId: string;
   routeId: string;
@@ -134,28 +221,7 @@ export async function loadDayTimetable(
   date: ServiceDate,
 ): Promise<DayTimetable> {
   const zip = feed.path;
-  const calendar = (await readCsvAll(zip, "calendar.txt")).map((r) => ({
-    serviceId: r.service_id!,
-    days: [
-      "monday",
-      "tuesday",
-      "wednesday",
-      "thursday",
-      "friday",
-      "saturday",
-      "sunday",
-    ].map((d) => r[d] === "1"),
-    start: serviceDate(r.start_date!),
-    end: serviceDate(r.end_date!),
-  }));
-  const exceptions = (await readCsvAll(zip, "calendar_dates.txt"))
-    .filter((r) => r.date === date)
-    .map((r) => ({
-      serviceId: r.service_id!,
-      date: serviceDate(r.date!),
-      type: (r.exception_type === "1" ? 1 : 2) as 1 | 2,
-    }));
-  const services = activeServices({ calendar, exceptions }, date);
+  const services = await servicesOn(zip, [date]).then((m) => m.get(date)!);
   const routes = new Map<string, { shortName: string; type: number }>();
   for await (const r of readCsv(zip, "routes.txt"))
     routes.set(r.route_id!, {

@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { serviceDate } from "@transitopia/transit-core/time.ts";
+import {
+  serviceDate,
+  serviceDayStart,
+} from "@transitopia/transit-core/time.ts";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -7,6 +10,7 @@ import GtfsRealtimeBindings from "gtfs-realtime-bindings";
 import translinkFeed from "@transitopia/config/feeds/translink/feed.json" with { type: "json" };
 import { parseFeed } from "@transitopia/transit-core/config.ts";
 import {
+  delaysFromTimes,
   fetchAlerts,
   fetchTripUpdates,
   tripFeedSummary,
@@ -240,6 +244,120 @@ describe("GTFS-RT service changes: decoding", () => {
     expect(a!.periods).toEqual([
       { start: 1790694840_000, end: 1790705110_000 },
     ]);
+  });
+});
+
+describe("delays from predicted times", () => {
+  const tz = "America/Edmonton";
+  const thu = serviceDate("20261126");
+  const fri = serviceDate("20261127");
+  const st = (seq: number[], s: number[]) => ({
+    seq: Int32Array.from(seq),
+    s: Int32Array.from(s),
+  });
+  const at = (date: typeof thu, s: number) =>
+    serviceDayStart(date, tz) / 1000 + s;
+
+  it("keeps stops sent with a time but no delay, as Calgary's are", async () => {
+    serve([
+      {
+        id: "a",
+        tripUpdate: {
+          trip: { tripId: "75662724", routeId: "36" },
+          stopTimeUpdate: [
+            {
+              stopSequence: 7,
+              stopId: "8060",
+              arrival: { time: 1795983842 },
+              departure: { time: 1795983842 },
+            },
+            { stopSequence: 8, arrival: { delay: 30, time: 1795983900 } },
+          ],
+        },
+      },
+    ]);
+    const { delays, times } = await fetchTripUpdates(UPSTREAM);
+    expect(delays.get("75662724")?.bySeq).toEqual([[8, 30]]);
+    expect(times.get("75662724")).toEqual({
+      startDate: undefined,
+      bySeq: [[7, 1795983842]],
+    });
+  });
+
+  it("subtracts the scheduled time on the date that puts the trip nearest its timetable", () => {
+    // Trip t runs daily at 23:50 and 24:10; t2 only on Friday.
+    const t = st([1, 2], [23 * 3600 + 50 * 60, 24 * 3600 + 10 * 60]);
+    const schedule = new Map([
+      [thu, new Map([["t", t]])],
+      [
+        fri,
+        new Map([
+          ["t", t],
+          ["t2", st([3], [8 * 3600])],
+        ]),
+      ],
+    ]);
+    const delays = new Map([["t", { bySeq: [[1, 45]] as [number, number][] }]]);
+    delaysFromTimes(
+      delays,
+      new Map([
+        // Thursday's run, two minutes late at stop 2, at 00:12 on Friday.
+        [
+          "t",
+          {
+            bySeq: [
+              [1, at(thu, 0)],
+              [2, at(thu, 24 * 3600 + 12 * 60)],
+            ],
+          },
+        ],
+        [
+          "t2",
+          {
+            bySeq: [
+              [3, at(fri, 8 * 3600 - 30)],
+              [9, at(fri, 0)],
+            ],
+          },
+        ],
+        // Not in the timetable: left out.
+        ["x", { bySeq: [[1, at(fri, 0)]] }],
+      ]),
+      schedule,
+      tz,
+    );
+    // Stop 1's own delay stands.
+    expect(delays.get("t")?.bySeq).toEqual([
+      [1, 45],
+      [2, 120],
+    ]);
+    // A stop the timetable doesn't have is skipped.
+    expect(delays.get("t2")?.bySeq).toEqual([[3, -30]]);
+    expect(delays.has("x")).toBe(false);
+  });
+
+  it("uses the trip's start_date where it's sent", () => {
+    const t = st([1], [12 * 3600]);
+    const schedule = new Map([
+      [thu, new Map([["t", t]])],
+      [fri, new Map([["t", t]])],
+    ]);
+    const delays = new Map();
+    delaysFromTimes(
+      delays,
+      new Map([
+        [
+          "t",
+          {
+            startDate: thu,
+            bySeq: [[1, at(fri, 12 * 3600)]] as [number, number][],
+          },
+        ],
+      ]),
+      schedule,
+      tz,
+    );
+    expect(delays.get("t")?.bySeq).toEqual([[1, 86_400]]);
   });
 });
 

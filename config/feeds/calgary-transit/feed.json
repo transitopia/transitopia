@@ -47,9 +47,7 @@
     "$extrapolateSlackS": "Predict a bus forward for at most the positions poll interval plus this. Fixes carry no time of their own, only the file's (5-35 s old when fetched at a 30 s interval, 2026-11-27, plus however old the AVL fix was: OPEN-QUESTIONS #1); guess.",
     "extrapolateSlackS": 45,
     "$routeId": "Static route_ids carry a schedule-period suffix (\"93-20800\", the CTrain's \"201-20786\"); trip updates and alerts use the number alone (\"93\"). Positions name only the trip.",
-    "routeId": "^([^-]+)-",
-    "$tripUpdatesHealth": "Trip updates give each stop a predicted time and no delay (checked 2026-11-29: 1,101 trips, 286 of 287 buses' trips matched, no stop with a delay), and the server reads only delays, so no bus has one and /healthz would always fail them. Judged on polls succeeding only until the server works out delays from times (OPEN-QUESTIONS #9).",
-    "tripUpdatesHealth": { "minCoverage": 0 }
+    "routeId": "^([^-]+)-"
   },
   "$stationNames": "CTrain platforms are named by direction, some with a note or a typo (\"NB Anderson CTrain Station\", \"EB 3 Street SW Station (Free Fare Zone)\", \"NB Erlton / Stampede CTrain Staion\", \"… Jubilee CTrain Stn\"): rewritten so each station's platforms group into one. Pairs spelled differently beyond that (\"EB Downtown West-Kerby Station\", \"WB Downtown-West Kerby Station\") are merged in the feature registry.",
   "stationNames": [

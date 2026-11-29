@@ -40,10 +40,16 @@ import {
   addDays,
   localDate,
   isServiceDate,
+  type ServiceDate,
 } from "@transitopia/transit-core/time.ts";
 import { feedPaths, readFeedConfig } from "@transitopia/data/paths.ts";
 import { routesByGtfsId } from "@transitopia/data/route-ids.ts";
-import { stopPositions, tripRoutes } from "@transitopia/data/gtfs-day.ts";
+import {
+  scheduledStopTimes,
+  stopPositions,
+  tripRoutes,
+  type TripStopTimes,
+} from "@transitopia/data/gtfs-day.ts";
 import { resolveRouteId, withRealtimeIds } from "./route-ids.ts";
 import type { LonLat } from "@transitopia/transit-core/geo.ts";
 import {
@@ -57,6 +63,7 @@ import type { Store } from "../store.ts";
 import { serverConfig } from "../config.ts";
 import {
   delayFor,
+  delaysFromTimes,
   fetchAlerts,
   fetchPositions,
   fetchTripUpdates,
@@ -100,6 +107,16 @@ export class FeedPoller {
    * (Calgary Transit's), and again after the timetable changes; undefined until then.
    */
   private tripRoute: Map<string, string> | undefined;
+  /**
+   * Yesterday's and today's scheduled stop times, for trip updates that predict times rather than
+   * delays (delaysFromTimes); read when such a poll first comes, and again for a new day or timetable.
+   */
+  private stopTimes:
+    | {
+        today: ServiceDate;
+        data: Promise<Map<ServiceDate, Map<string, TripStopTimes>>>;
+      }
+    | undefined;
   /** Where each stop is, by GTFS stop_id (frozen GPS checks). */
   private stopAt = new Map<string, LonLat>();
   /** Each bus's current run of repeated positions (packages/transit-core/src/rt/stale.ts); none until the config is read. */
@@ -364,6 +381,7 @@ export class FeedPoller {
         this.feed.realtime.routeId,
       );
       this.tripRoute = undefined;
+      this.stopTimes = undefined;
       // Fixes can report yesterday's trips' stops after midnight.
       this.stopAt = await stopPositions(
         this.feed.id,
@@ -396,6 +414,36 @@ export class FeedPoller {
     }
   }
 
+  /** `stopTimes`, read if it isn't yet or is for another day; empty if the zips can't be read. */
+  private async scheduledStopTimes(): Promise<
+    Map<ServiceDate, Map<string, TripStopTimes>>
+  > {
+    const today = localDate(Date.now(), this.feed.timezone);
+    if (this.stopTimes?.today !== today) {
+      const t0 = Date.now();
+      const data = scheduledStopTimes(this.feed.id, [
+        addDays(today, -1),
+        today,
+      ]).then(
+        (m) => {
+          const trips = new Set([...m.values()].flatMap((d) => [...d.keys()]));
+          this.log(
+            `read ${trips.size} trips' scheduled stop times, to work out delays from predicted times (${Date.now() - t0} ms)`,
+          );
+          return m;
+        },
+        (e: unknown) => {
+          this.log(
+            `could not read scheduled stop times (${e instanceof Error ? e.message : String(e)}); buses whose trip updates give only times have no delay`,
+          );
+          return new Map<ServiceDate, Map<string, TripStopTimes>>();
+        },
+      );
+      this.stopTimes = { today, data };
+    }
+    return this.stopTimes.data;
+  }
+
   // --- polls ---
 
   private async pollAlerts(): Promise<void> {
@@ -426,10 +474,15 @@ export class FeedPoller {
   }
 
   private async pollTripUpdates(): Promise<number> {
-    const { delays, changes, trips, headerTs, bytes } = await fetchTripUpdates(
-      this.upstream,
-      AbortSignal.timeout(15_000),
-    );
+    const { delays, times, changes, trips, headerTs, bytes } =
+      await fetchTripUpdates(this.upstream, AbortSignal.timeout(15_000));
+    if (times.size)
+      delaysFromTimes(
+        delays,
+        times,
+        await this.scheduledStopTimes(),
+        this.feed.timezone,
+      );
     this.delays = delays;
     this.reportTripFeed(
       tripFeedSummary({ trips, headerTs, bytes }, this.busTrips, Date.now()),
