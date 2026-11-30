@@ -29,6 +29,7 @@ import {
   type PlacesIndex,
 } from "@transitopia/shared/features.ts";
 import { baysFromPlaces, hubsFromPlaces } from "./hubs.ts";
+import { busStopTicks } from "@transitopia/transit-core/plan/bus-stops.ts";
 import { type BusHub } from "@transitopia/transit-core/plan/exchanges.ts";
 import {
   preparePlan,
@@ -959,6 +960,41 @@ export function sharedStopOwners(
     for (const c of copies)
       if (c !== owner) out.get(c.feed)!.set(c.stop, owner);
   }
+  return out;
+}
+
+const tickRoutesCache = new WeakMap<ServicePlan, Map<string, string[]>>();
+/** The routes (keys) with a tick at each of a plan's stops (by stop_id; `busStopTicks`). */
+export function tickRoutes(plan: ServicePlan): Map<string, string[]> {
+  let m = tickRoutesCache.get(plan);
+  if (!m) {
+    m = new Map();
+    for (const t of busStopTicks(plan)) {
+      const l = m.get(t.stop);
+      if (l) l.push(t.route);
+      else m.set(t.stop, [t.route]);
+    }
+    tickRoutesCache.set(plan, m);
+  }
+  return m;
+}
+
+/**
+ * For the stops several loaded feeds serve (`sharedStopOwners`), what each feed draws: per feed, its
+ * stops that it draws for others, each with the copies (other feeds' stops, or its twins) it draws.
+ */
+export function sharedStopCopies(
+  owners: ReturnType<typeof sharedStopOwners>,
+): Map<string, Map<string, { feed: string; stop: string }[]>> {
+  const out = new Map<string, Map<string, { feed: string; stop: string }[]>>();
+  for (const [feed, of] of owners)
+    for (const [stop, owner] of of) {
+      let mine = out.get(owner.feed);
+      if (!mine) out.set(owner.feed, (mine = new Map()));
+      let l = mine.get(owner.stop);
+      if (!l) mine.set(owner.stop, (l = []));
+      l.push({ feed, stop });
+    }
   return out;
 }
 

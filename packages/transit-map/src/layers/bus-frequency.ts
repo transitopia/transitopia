@@ -55,6 +55,44 @@ export type Focus =
       stops: ReadonlySet<number>;
     };
 
+/**
+ * What a stop's tick shows (packages/transit-map/README.md#bus-corridors): the worst wait its tier is
+ * for (minutes, Infinity when nothing shown runs), `idle` (no service but a shown route), `dim` (off
+ * the focused route) and its brand (an index into the plan's routes with their own colour, or -1).
+ */
+export interface StopStyle {
+  wait: number;
+  idle: boolean;
+  dim: boolean;
+  brand: number;
+}
+
+/**
+ * The style of a tick drawn for a stop several loaded feeds serve (docs/DESIGN.md#shared-stops), or
+ * one of a feed's twins (docs/DESIGN.md#twin-stops): from its own feed's style for it (`own`) and
+ * every other copy's. Its tier is the best of the copies on the focus (or of all of them, with none
+ * on it), as a stop's routes are the best of theirs; routes of different feeds aren't merged along a
+ * shared stretch. A brand shows only where every copy is in its own feed and shows it.
+ */
+export function mergeStopStyles(
+  own: StopStyle,
+  copies: readonly { style: StopStyle; sameFeed: boolean }[],
+): StopStyle {
+  const all = [own, ...copies.map((c) => c.style)];
+  const lit = all.filter((s) => !s.dim);
+  const pool = lit.length ? lit : all;
+  const wait = Math.min(...pool.map((s) => s.wait));
+  return {
+    wait,
+    idle: !Number.isFinite(wait) && pool.some((s) => s.idle),
+    dim: !lit.length,
+    brand:
+      copies.every((c) => c.sameFeed && c.style.brand === own.brand) ?
+        own.brand
+      : -1,
+  };
+}
+
 /** Where a set of features' state goes: a tile layer of the plan's tiles, or the stop ticks' source. */
 interface Target {
   source: string;
@@ -84,6 +122,10 @@ export class BusFrequencyLayer {
   /** Brand index (brandedRoutes order) per routeDir, or -1. */
   private readonly brandOf: number[];
   private key = "";
+  /** Per tick stop (the stops target's order): its style as last worked out (`update`). */
+  private stopStyles: StopStyle[] = [];
+  /** Tick stops' positions in the stops target, by stop_id. */
+  private readonly stopAt: Map<string, number>;
   /** Every shown route's frequencies, as last applied. */
   private rates: ComboFrequencies | undefined;
   /** Bumped whenever update applies new rates (so the engine knows to re-colour vehicles). */
@@ -113,6 +155,7 @@ export class BusFrequencyLayer {
       brand: new Int32Array(set.combo.length).fill(UNSET),
     });
     const stopIds = tickStops(plan);
+    this.stopAt = new Map(stopIds.map((s, i) => [plan.stops[s]!.id, i]));
     this.targets = [
       corridors(PLAN_TILE_LAYERS.corridors, info.detailed, "detailed"),
       corridors(PLAN_TILE_LAYERS.overviewCorridors, info.overview, "overview"),
@@ -138,6 +181,7 @@ export class BusFrequencyLayer {
    */
   invalidate(map: MlMap): void {
     this.key = "";
+    this.stopStyles = [];
     for (const t of this.targets) {
       t.style.fill(UNSET);
       t.brand.fill(UNSET);
@@ -150,6 +194,11 @@ export class BusFrequencyLayer {
     }
   }
 
+  /**
+   * Work out the corridors' and stops' tiers for the time, window, hidden routes and focus, and set
+   * the corridors' feature state; the stops' is set by `writeStops`. Returns whether anything was
+   * worked out again (the stops then need writing).
+   */
   update(
     map: MlMap,
     date: ServiceDate,
@@ -157,15 +206,15 @@ export class BusFrequencyLayer {
     window: FrequencyWindow,
     hidden: ReadonlySet<string>,
     focus: Focus | undefined,
-  ): void {
-    if (!map.getSource(this.ids.lines)) return;
+  ): boolean {
+    if (!map.getSource(this.ids.lines)) return false;
     const step = window === "now" ? nowWindowStart(seconds) : 0;
     const focusKey =
       !focus ? ""
       : "route" in focus ? focus.route
       : `${focus.key}|${focus.corridors ? 1 : 0}|${focus.sources.map((x) => x.offset).join()}`;
     const key = `${date}|${window}|${step}|${[...hidden].join(",")}|${focusKey}`;
-    if (key === this.key) return;
+    if (key === this.key) return false;
     this.key = key;
     this.version++;
     const query =
@@ -217,25 +266,66 @@ export class BusFrequencyLayer {
         ratesAt,
         t.stops,
       );
-      t.ids.forEach((id, i) => {
+      const styles = t.ids.map((_, i): StopStyle => {
         const wait =
           segmentWait !== undefined && onFocus[i] ? segmentWait : waits[i]!;
-        const tier = Number.isFinite(wait) ? bandIndex(wait) : -1;
-        const idle = !Number.isFinite(wait) && carriesShown(t.combo[i]!);
-        const dim = !onFocus[i];
-        const code = styleCode(tier, idle, dim);
-        const brand = brands.get(i) ?? -1;
-        if (code === t.style[i] && brand === t.brand[i]) return;
-        map.setFeatureState(
-          { ...target(t), id },
-          code === t.style[i] ? { brand }
-          : brand === t.brand[i] ? { tier, idle, dim }
-          : { tier, idle, dim, brand },
-        );
-        t.style[i] = code;
-        t.brand[i] = brand;
+        return {
+          wait,
+          idle: !Number.isFinite(wait) && carriesShown(t.combo[i]!),
+          dim: !onFocus[i],
+          brand: brands.get(i) ?? -1,
+        };
       });
+      if (t.stops) this.stopStyles = styles;
+      else this.write(map, t, (i) => styles[i]!);
     }
+    return true;
+  }
+
+  /** A tick stop's style as last worked out (`update`), or undefined for a stop without a tick. */
+  stopStyle(stop: string): StopStyle | undefined {
+    const i = this.stopAt.get(stop);
+    return i === undefined ? undefined : this.stopStyles[i];
+  }
+
+  /**
+   * Set the stop ticks' feature state: each its style as last worked out, or as `merged` gives it
+   * (by stop_id: a stop other loaded feeds serve too, `mergeStopStyles`).
+   */
+  writeStops(
+    map: MlMap,
+    merged: ReadonlyMap<string, StopStyle> | undefined,
+  ): void {
+    const t = this.targets.find((x) => x.stops)!;
+    if (!map.getSource(t.source) || !this.stopStyles.length) return;
+    const { stops } = this.plan;
+    this.write(
+      map,
+      t,
+      (i) => merged?.get(stops[t.ids[i]!]!.id) ?? this.stopStyles[i]!,
+    );
+  }
+
+  /** Set a target's features' state, where it changed. */
+  private write(
+    map: MlMap,
+    t: (typeof this.targets)[number],
+    styleOf: (i: number) => StopStyle,
+  ): void {
+    t.ids.forEach((id, i) => {
+      const { wait, idle, dim, brand } = styleOf(i);
+      const tier = Number.isFinite(wait) ? bandIndex(wait) : -1;
+      const code = styleCode(tier, idle, dim);
+      if (code === t.style[i] && brand === t.brand[i]) return;
+      map.setFeatureState(
+        { ...target(t), id },
+        code === t.style[i] ? { brand }
+        : brand === t.brand[i] ? { tier, idle, dim }
+        : { tier, idle, dim, brand },
+      );
+      t.style[i] = code;
+      t.brand[i] = brand;
+    });
   }
 
   /**

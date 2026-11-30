@@ -46,8 +46,10 @@ import {
   displayServiceDate,
   hubsOf,
   placesOf,
+  sharedStopCopies,
   sharedStopOwners,
   stopFeatures,
+  tickRoutes,
   manifestInstants,
 } from "./plans.ts";
 import {
@@ -64,7 +66,12 @@ import {
 import { applyBrandColors } from "./overview.ts";
 import { VEHICLES_LAYER, VehicleLayer } from "./layers/vehicles.ts";
 import { metresPerPixel } from "./layers/vehicle-geometry.ts";
-import { nowWindowStart, type Focus } from "./layers/bus-frequency.ts";
+import {
+  mergeStopStyles,
+  nowWindowStart,
+  type Focus,
+  type StopStyle,
+} from "./layers/bus-frequency.ts";
 import { PICKABLE_TRACK_LAYERS } from "./layers/tracks.ts";
 import { isStreetOrLabelLayer } from "@transitopia/map-style/basemap.ts";
 import { applyLineVisibility, firstFeedLayer } from "./layers/order.ts";
@@ -496,8 +503,13 @@ export class TransitEngine {
         plans: ServicePlan[];
         places: (PlacesFile | undefined)[];
         owners: ReturnType<typeof sharedStopOwners>;
+        copies: ReturnType<typeof sharedStopCopies>;
       }
     | undefined;
+  /** The shared stops and hidden routes each feed's shared stops (`kept`) were last worked out for. */
+  private keptFor: { shared: unknown; hidden: unknown } | undefined;
+  /** The shared stops the stop ticks' merged frequency tiers were last written for. */
+  private stopsMergedFor: unknown;
   /** False from a style swap until 'style.load': our layers are gone until then. */
   private styleReady = true;
   /** Every feed's vehicles at the time last computed. */
@@ -1663,9 +1675,21 @@ export class TransitEngine {
     );
     setFocus(
       this.map,
-      route !== undefined ? { route }
+      route !== undefined ?
+        {
+          route,
+          stops: this.drawnElsewhere(
+            place!.feed,
+            this.routeStops(place!.feed, place!.id),
+          ),
+        }
       : info?.segment ?
-        { stops: info.stopIds.map((id) => feedKey(place!.feed, id)) }
+        {
+          stops: [
+            ...info.stopIds.map((id) => feedKey(place!.feed, id)),
+            ...this.drawnElsewhere(place!.feed, info.stopIds),
+          ],
+        }
       : undefined,
     );
   }
@@ -2488,35 +2512,112 @@ export class TransitEngine {
   }
 
   /**
-   * A stop several loaded feeds serve is drawn by one of them (`sharedStopOwners`): the others'
-   * copies are filtered out, and a card open on one of those moves to the drawn stop, whose name
-   * and position it then shows.
+   * A stop several loaded feeds serve is drawn by one of them (`sharedStopOwners`), from every
+   * copy's routes (docs/DESIGN.md#shared-stops): the others' copies are filtered out, the drawn one
+   * shows while any copy's routes are shown (`SharedStops.kept`), lights up for any copy's focused
+   * route (`focusStops`), and takes its frequency tier from them all (`writeStopStyles`). A card open
+   * on another copy moves to the drawn stop, whose name and position it then shows.
    */
   private syncSharedStops(): void {
     const slots = this.slots.filter((s) => s.shown);
     const plans = slots.map((s) => s.shown!.plan);
-    if (
+    const same =
       this.sharedFor
       && plans.length === this.sharedFor.plans.length
       && plans.every((p, i) => p === this.sharedFor!.plans[i])
-      && plans.every((p, i) => placesOf(p) === this.sharedFor!.places[i])
-    )
+      && plans.every((p, i) => placesOf(p) === this.sharedFor!.places[i]);
+    if (!same) {
+      const owners = sharedStopOwners(
+        slots.map((s) => ({ feed: s.feed, places: placesOf(s.shown!.plan) })),
+      );
+      this.sharedFor = {
+        plans,
+        places: plans.map((p) => placesOf(p)),
+        owners,
+        copies: sharedStopCopies(owners),
+      };
+    }
+    const shared = this.sharedFor!;
+    if (this.keptFor?.shared === shared && this.keptFor.hidden === this.hidden)
       return;
-    const owners = sharedStopOwners(
-      slots.map((s) => ({ feed: s.feed, places: placesOf(s.shown!.plan) })),
-    );
-    this.sharedFor = { plans, places: plans.map((p) => placesOf(p)), owners };
-    for (const slot of this.slots)
-      slot.setHiddenStops(
-        new Set(owners.get(slot.feed)?.keys()),
+    this.keptFor = { shared, hidden: this.hidden };
+    for (const slot of this.slots) {
+      const kept = new Set<string>();
+      for (const [stop, copies] of shared.copies.get(slot.feed) ?? [])
+        if (copies.some((c) => this.servesShown(c.feed, c.stop)))
+          kept.add(stop);
+      slot.setSharedStops(
+        { hidden: new Set(shared.owners.get(slot.feed)?.keys()), kept },
         this.styleReady ? this.map : undefined,
       );
+    }
+    if (same) return;
     const place = this.place && this.drawnStop(this.place);
     if (place && place !== this.place) {
       this.place = place;
-      this.syncPlaceHighlight();
       this.writeUrl();
       this.publish();
+    }
+    // A focused route's stops another feed draws (focusStops) may have changed.
+    this.syncPlaceHighlight();
+  }
+
+  /** Whether a route that isn't hidden has a tick at a loaded feed's stop. */
+  private servesShown(feed: string, stop: string): boolean {
+    const slot = this.slotOf(feed);
+    const plan = slot?.shown?.plan;
+    return Boolean(
+      plan
+      && tickRoutes(plan)
+        .get(stop)
+        ?.some((r) => !slot.hidden.has(r)),
+    );
+  }
+
+  /**
+   * The stops (`feedKey`s) other feeds or twins draw for a feed's stops (`stops`, stop_ids): those
+   * to light up with a focused route or combined route of that feed (`setFocus`).
+   */
+  private drawnElsewhere(feed: string, stops: Iterable<string>): string[] {
+    const owners = this.sharedFor?.owners.get(feed);
+    if (!owners?.size) return [];
+    const out = new Set<string>();
+    for (const s of stops) {
+      const o = owners.get(s);
+      if (o) out.add(feedKey(o.feed, o.stop));
+    }
+    return [...out];
+  }
+
+  /** A feed's stops (stop_ids) that other feeds or twins draw and a route has a tick at. */
+  private routeStops(feed: string, route: string): string[] {
+    const plan = this.slotOf(feed)?.shown?.plan;
+    const owners = this.sharedFor?.owners.get(feed);
+    if (!plan || !owners?.size) return [];
+    const routes = tickRoutes(plan);
+    return [...owners.keys()].filter((s) => routes.get(s)?.includes(route));
+  }
+
+  /**
+   * Set every feed's stop ticks' frequency tiers (BusFrequencyLayer.writeStops): a stop drawn for
+   * other copies too, the merge of every copy's (`mergeStopStyles`).
+   */
+  private writeStopStyles(): void {
+    for (const slot of this.slots) {
+      const layer = slot.frequencyLayer;
+      if (!layer) continue;
+      let merged: Map<string, StopStyle> | undefined;
+      for (const [stop, copies] of this.sharedFor?.copies.get(slot.feed)
+        ?? []) {
+        const own = layer.stopStyle(stop);
+        if (!own) continue;
+        const others = copies.flatMap((c) => {
+          const style = this.slotOf(c.feed)?.frequencyLayer?.stopStyle(c.stop);
+          return style ? [{ style, sameFeed: c.feed === slot.feed }] : [];
+        });
+        (merged ??= new Map()).set(stop, mergeStopStyles(own, others));
+      }
+      layer.writeStops(this.map, merged);
     }
   }
 
@@ -2601,19 +2702,29 @@ export class TransitEngine {
       this.dirty = true; // "Now"'s label
     }
     const ft = this.frequencyTime();
-    if (this.styleReady)
+    if (this.styleReady) {
+      // Stop ticks are written once every feed's tiers are in: a shared stop's merges them.
+      let stops = this.stopsMergedFor !== this.keptFor;
       for (const slot of this.slots) {
         if (!slot.frequencyLayer) continue;
         const date = slot.displayDate(ft);
-        slot.frequencyLayer.update(
-          map,
-          date,
-          (ft - slot.dayStart(date)) / 1000,
-          this.busFrequency,
-          slot.hidden,
-          this.focusOf(slot),
-        );
+        if (
+          slot.frequencyLayer.update(
+            map,
+            date,
+            (ft - slot.dayStart(date)) / 1000,
+            this.busFrequency,
+            slot.hidden,
+            this.focusOf(slot),
+          )
+        )
+          stops = true;
       }
+      if (stops) {
+        this.stopsMergedFor = this.keptFor;
+        this.writeStopStyles();
+      }
+    }
     if (this.styleReady) this.syncRailFocus();
     for (const slot of this.slots)
       if (
