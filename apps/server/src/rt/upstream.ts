@@ -208,18 +208,46 @@ export async function fetchAlerts(
   return out;
 }
 
+/**
+ * A request that failed in the network (connecting, or the connection dropping) rather than with an
+ * HTTP status or a timeout of our own: worth retrying soon (config/server/server.json → pollRetry).
+ */
+export class NetworkError extends Error {}
+
+/**
+ * Rethrows a failure of `fetch` or of reading its body as a NetworkError naming its cause (undici says
+ * only "fetch failed", with the reason in `cause`), unless our own signal ended it.
+ */
+function networkError(e: unknown, what: string, signal?: AbortSignal): never {
+  if (signal?.aborted || !(e instanceof TypeError)) throw e;
+  let cause: unknown = e.cause;
+  if (cause instanceof AggregateError && cause.errors.length)
+    cause = cause.errors[0];
+  const detail =
+    cause instanceof Error ?
+      ` (${(cause as { code?: string }).code ?? cause.name}: ${cause.message})`
+    : "";
+  // Undici's causes name the host, never the path or query (where a key would be).
+  throw new NetworkError(`${what}: ${e.message}${detail}`);
+}
+
 async function fetchFeed(
   up: Upstream,
   endpoint: keyof FeedRealtime["urls"],
   signal?: AbortSignal,
 ): Promise<{ feed: FeedObject; bytes: number }> {
+  // Never include the URL in errors: it may contain the key.
+  const what = `${up.name} ${endpoint}`;
   const res = await fetch(realtimeUrl(up.rt, endpoint, up.apiKey), {
     headers: { "User-Agent": "Transitopia (+https://www.transitopia.org)" },
     signal: signal ?? null,
-  });
-  // Never include the URL in errors: it may contain the key.
-  if (!res.ok) throw new Error(`${up.name} ${endpoint}: HTTP ${res.status}`);
-  const buf = new Uint8Array(await res.arrayBuffer());
+  }).catch((e: unknown) => networkError(e, what, signal));
+  if (!res.ok) throw new Error(`${what}: HTTP ${res.status}`);
+  const buf = new Uint8Array(
+    await res
+      .arrayBuffer()
+      .catch((e: unknown) => networkError(e, what, signal)),
+  );
   const { FeedMessage } = GtfsRealtimeBindings.transit_realtime;
   const msg = FeedMessage.decode(buf);
   const feed = FeedMessage.toObject(msg, {

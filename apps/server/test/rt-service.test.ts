@@ -322,6 +322,93 @@ describe("RtService", () => {
     }
   });
 
+  it("retries a poll that failed to connect soon, and names the cause", async () => {
+    dir = await mkdtemp(join(tmpdir(), "rt-test-"));
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      // Undici's connect timeout, as data.calgary.ca's dropped SYNs cause it.
+      const connectTimeout = Object.assign(
+        new Error(
+          "Connect Timeout Error (attempted address: example.org:443, timeout: 10000ms)",
+        ),
+        { name: "ConnectTimeoutError", code: "UND_ERR_CONNECT_TIMEOUT" },
+      );
+      const tripUpdateCalls: number[] = [];
+      let failures = 2;
+      const upstream = vi.fn(async (url: string | URL) => {
+        if (!/gtfsrealtime/.test(String(url))) return feedResponse(emptyFeed());
+        tripUpdateCalls.push(Date.now());
+        if (failures-- > 0)
+          throw new TypeError("fetch failed", { cause: connectTimeout });
+        return feedResponse(tripUpdatesFeed(["t1"]));
+      });
+      vi.stubGlobal("fetch", upstream);
+      const logs: string[] = [];
+      service = new RtService({
+        historyDir: dir,
+        record: false,
+        log: (m) => logs.push(m),
+        apiKey: "test-key",
+        dispatch: false,
+      });
+      await service.start();
+      const poller = service.pollers.get("translink")!;
+      const endpoints = () =>
+        poller["endpoints"] as Record<
+          string,
+          { lastOkAt?: number; lastError?: string }
+        >;
+      for (let s = 0; s < 30; s++) {
+        await vi.advanceTimersByTimeAsync(1000);
+        await Promise.allSettled(poller["inFlight"]);
+      }
+      // Two quick retries (config/server/server.json → pollRetry), the second succeeding.
+      expect(tripUpdateCalls).toHaveLength(3);
+      expect(tripUpdateCalls[2]! - tripUpdateCalls[0]!).toBeLessThan(15_000);
+      expect(endpoints().tripUpdates?.lastOkAt).toBe(tripUpdateCalls[2]);
+      expect(endpoints().tripUpdates?.lastError).toBeUndefined();
+      expect(logs.join("\n")).toContain(
+        "fetch failed (UND_ERR_CONNECT_TIMEOUT: Connect Timeout Error",
+      );
+      expect(logs.join("\n")).not.toContain("test-key");
+    } finally {
+      vi.useRealTimers();
+      await service?.stop();
+    }
+  });
+
+  it("backs off once quick retries run out", async () => {
+    dir = await mkdtemp(join(tmpdir(), "rt-test-"));
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      const tripUpdateCalls: number[] = [];
+      const upstream = vi.fn(async (url: string | URL) => {
+        if (!/gtfsrealtime/.test(String(url))) return feedResponse(emptyFeed());
+        tripUpdateCalls.push(Date.now());
+        throw new TypeError("fetch failed");
+      });
+      vi.stubGlobal("fetch", upstream);
+      service = new RtService({
+        historyDir: dir,
+        record: false,
+        log: () => {},
+        apiKey: "test-key",
+        dispatch: false,
+      });
+      await service.start();
+      const poller = service.pollers.get("translink")!;
+      for (let s = 0; s < 60; s++) {
+        await vi.advanceTimersByTimeAsync(1000);
+        await Promise.allSettled(poller["inFlight"]);
+      }
+      // The first poll and two quick retries, then no more for at least the normal interval.
+      expect(tripUpdateCalls).toHaveLength(3);
+    } finally {
+      vi.useRealTimers();
+      await service?.stop();
+    }
+  });
+
   it("reports no key without calling upstream", async () => {
     dir = await mkdtemp(join(tmpdir(), "rt-test-"));
     const upstream = vi.fn();

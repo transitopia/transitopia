@@ -67,6 +67,7 @@ import {
   fetchAlerts,
   fetchPositions,
   fetchTripUpdates,
+  NetworkError,
   tripFeedSummary,
   type TripDelays,
   type TripFeedSummary,
@@ -142,6 +143,12 @@ export class FeedPoller {
   /** The latest trip-updates poll, matched against busTrips (/rt/status → tripFeed). */
   private tripFeed: TripFeedSummary | null = null;
   private consecutiveErrors: Record<PollFeed, number> = {
+    positions: 0,
+    tripUpdates: 0,
+    alerts: 0,
+  };
+  /** Quick retries since the last poll that got a response (config/server/server.json → pollRetry). */
+  private networkRetries: Record<PollFeed, number> = {
     positions: 0,
     tripUpdates: 0,
     alerts: 0,
@@ -326,6 +333,7 @@ export class FeedPoller {
       try {
         const bytes = await fn();
         this.consecutiveErrors[endpoint] = 0;
+        this.networkRetries[endpoint] = 0;
         this.endpoints[endpoint] = { lastOkAt: now };
         record({
           ts: now,
@@ -333,14 +341,29 @@ export class FeedPoller {
           bytes: typeof bytes === "number" ? bytes : undefined,
         });
       } catch (e) {
-        const n = ++this.consecutiveErrors[endpoint];
         const error = e instanceof Error ? e.message : String(e);
         this.endpoints[endpoint] = {
           ...this.endpoints[endpoint],
           lastError: error,
         };
         record({ ts: now, error });
-        delay = Math.min(Math.max(300_000, delay), delay * 2 ** Math.min(4, n));
+        // A connection that failed is usually fine a few seconds later; anything else, or one that
+        // keeps failing, backs off.
+        const retry = serverConfig.pollRetry;
+        if (
+          e instanceof NetworkError
+          && this.networkRetries[endpoint] < retry.networkErrors
+        ) {
+          this.networkRetries[endpoint]++;
+          delay = retry.networkErrorS * 1000;
+        } else {
+          this.networkRetries[endpoint] = 0;
+          const n = ++this.consecutiveErrors[endpoint];
+          delay = Math.min(
+            Math.max(300_000, delay),
+            delay * 2 ** Math.min(4, n),
+          );
+        }
         this.log(
           `${endpoint} poll failed (${error}); retrying in ${Math.round(delay / 1000)}s`,
         );
