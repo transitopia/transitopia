@@ -41,6 +41,19 @@ import { addFeedLayer } from "./order.ts";
 // `ids.layer`; the names below are within a feed.
 
 const TICK_IMAGE = "bus-stop-tick";
+/** The tick image's bar length (image px) and pixel ratio: the bar is TICK_BAR_PX / TICK_PIXEL_RATIO px long at icon-size 1. */
+const TICK_BAR_PX = 20;
+const TICK_PIXEL_RATIO = 2;
+/**
+ * The ticks' icon-size by zoom: bar ≈ line width thick, ≈ 2.5× line width long (the bus line is
+ * 2 px at z13, 4 px at z16).
+ */
+const TICK_SIZES: [zoom: number, size: number][] = [
+  [12, 0.45],
+  [14, 0.8],
+  [16, 1.2],
+  [18, 1.5],
+];
 /** Text anchor for a label placed in each compass direction (N, NE, E, …) from its point. */
 const ANCHORS = [
   "bottom",
@@ -459,7 +472,7 @@ export function tickStops(plan: ServicePlan): number[] {
 function tickImage(): { width: number; height: number; data: Uint8Array } {
   const pad = 4;
   const barW = 6;
-  const barH = 20;
+  const barH = TICK_BAR_PX;
   const width = barW + 2 * pad;
   const height = 2 * (barH + pad);
   const data = new Uint8Array(width * height * 4);
@@ -571,7 +584,10 @@ export function addStaticLayers(
     data: busTicksGeoJson(plan),
   });
   if (!map.hasImage(TICK_IMAGE))
-    map.addImage(TICK_IMAGE, tickImage(), { sdf: true, pixelRatio: 2 });
+    map.addImage(TICK_IMAGE, tickImage(), {
+      sdf: true,
+      pixelRatio: TICK_PIXEL_RATIO,
+    });
   // Only layers the plan has something for: Hullo's plan, a ferry alone, would add dozens of empty
   // corridor, bus and SkyTrain layers (packages/transit-map/README.md#rendering).
   const kinds = new Set(plan.routes.map((r) => r.kind));
@@ -1006,20 +1022,12 @@ export function addStaticLayers(
       "icon-rotation-alignment": "map",
       "icon-allow-overlap": true,
       "icon-ignore-placement": true,
-      // Bar ≈ line width thick, ≈ 2.5× line width long (the bus line is 2 px at z13, 4 px at z16).
       "icon-size": [
         "interpolate",
         ["linear"],
         ["zoom"],
-        12,
-        0.45,
-        14,
-        0.8,
-        16,
-        1.2,
-        18,
-        1.5,
-      ],
+        ...TICK_SIZES.flat(),
+      ] as ExpressionSpecification,
     },
     paint: {
       // With corridors: the colour of the route with its own colour stopping there where it's drawn
@@ -1287,15 +1295,45 @@ export function applyStopsVisibility(
 }
 
 /**
+ * Where the ring around a selected place goes: its point, or for a bus stop with a tick, the tick's
+ * base on the route line and its bearing, the ring then centred on the tick's tip.
+ */
+export interface SelectedMarker {
+  at: [number, number];
+  tickBearing?: number | undefined;
+}
+
+/**
+ * How far (px, [x, y]) a ring at a tick's base moves to centre on its tip, by zoom: the ticks are
+ * drawn at a size in pixels, so a ring at the stop's own position (often metres from the route line)
+ * would drift off its tick zoomed in, and one at the base would sit on the opposite stop's too. The
+ * shift is in the map's frame (circle-translate-anchor "map"), as the ticks are rotated with it.
+ */
+function tickTipTranslate(bearing: number): ExpressionSpecification {
+  const rad = (bearing * Math.PI) / 180;
+  const [x, y] = [Math.sin(rad), -Math.cos(rad)];
+  return [
+    "interpolate",
+    ["linear"],
+    ["zoom"],
+    ...TICK_SIZES.flatMap(([zoom, size]) => {
+      const len = (TICK_BAR_PX / TICK_PIXEL_RATIO) * size;
+      return [zoom, ["literal", [x * len, y * len]]];
+    }),
+  ] as ExpressionSpecification;
+}
+
+/**
  * A ring around the selected station, exchange or stop (its card is open), or none, beneath the
  * layer `before` (every feed's stations). Re-call after a style change or a feed's layers were
  * redrawn: it adds its source and layer when they're missing, and moves the layer back beneath.
  */
 export function setSelectedPlace(
   map: MlMap,
-  at: [number, number] | undefined,
+  marker: SelectedMarker | undefined,
   before: string | undefined,
 ): void {
+  const at = marker?.at;
   const data: FeatureCollection = {
     type: "FeatureCollection",
     features:
@@ -1327,8 +1365,16 @@ export function setSelectedPlace(
           "circle-opacity": 0.28,
           "circle-stroke-color": "#0d98a6",
           "circle-stroke-width": 2,
+          "circle-translate-anchor": "map",
         },
       },
       before,
     );
+  map.setPaintProperty(
+    SELECTED_PLACE_LAYER,
+    "circle-translate",
+    marker?.tickBearing === undefined ?
+      [0, 0]
+    : tickTipTranslate(marker.tickBearing),
+  );
 }

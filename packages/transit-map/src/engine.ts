@@ -91,6 +91,7 @@ import {
 import {
   placeChoice,
   placeLocation,
+  placeMarker,
   placeSnapshot,
   stopCard,
   type ForeignBays,
@@ -1656,9 +1657,10 @@ export class TransitEngine {
       : info?.segment ? info.onSegment
       : undefined;
     if (!this.styleReady || this.disposed) return;
+    const pp = this.placeSlot()?.shown;
     setSelectedPlace(
       this.map,
-      this.placePoint(),
+      pp && place ? placeMarker(pp, place) : undefined,
       firstFeedLayer(this.map, "stations"),
     );
     setFocus(
