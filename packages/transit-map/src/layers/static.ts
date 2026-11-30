@@ -154,7 +154,8 @@ export const onFocus = (
 /**
  * Map global state while a combined route is focused: its stops (",translink:50123,translink:50124,",
  * src/keys.ts). The focused route is then SEGMENT_FOCUS, which no route has, so every route line is
- * dimmed; its corridors are kept by feature state (BusFrequencyLayer).
+ * dimmed; its corridors are kept by feature state (BusFrequencyLayer). While a route is focused, the
+ * stops drawn for its stops by another feed or a twin (docs/DESIGN.md#shared-stops), if any.
  */
 const FOCUS_STOPS = "focusStops";
 export const SEGMENT_FOCUS = "*segment";
@@ -304,11 +305,15 @@ const corridorCasingOpacity: ExpressionSpecification = [
 
 /**
  * Focus the map on one route (its card is open), or a combined route (its stops), dimming the rest,
- * or on none. Routes and stops are named with their feed (src/keys.ts).
+ * or on none. Routes and stops are named with their feed (src/keys.ts). A route's `stops` are the
+ * ticks other feeds draw for its stops (docs/DESIGN.md#shared-stops), lit with its own.
  */
 export function setFocus(
   map: MlMap,
-  focus: { route: string } | { stops: readonly string[] } | undefined,
+  focus:
+    | { route: string; stops: readonly string[] }
+    | { stops: readonly string[] }
+    | undefined,
 ): void {
   map.setGlobalStateProperty(
     FOCUS_ROUTE,
@@ -318,7 +323,7 @@ export function setFocus(
   );
   map.setGlobalStateProperty(
     FOCUS_STOPS,
-    focus && "stops" in focus ? `,${focus.stops.join(",")},` : null,
+    focus?.stops.length ? `,${focus.stops.join(",")},` : null,
   );
 }
 
@@ -547,7 +552,7 @@ export function addStaticLayers(
   tiles: string,
   theme: Theme,
   hiddenRoutes: ReadonlySet<string>,
-  hiddenStops: ReadonlySet<string>,
+  shared: SharedStops,
 ): boolean {
   const L = ids.layer;
   const stations: GeoJSONSourceSpecification = {
@@ -568,7 +573,7 @@ export function addStaticLayers(
     void (map.getSource(ids.busTicks) as GeoJSONSource).setData(
       busTicksGeoJson(plan),
     );
-    applyRouteFilter(map, ids, hiddenRoutes, hiddenStops);
+    applyRouteFilter(map, ids, hiddenRoutes, shared);
     return false;
   }
   removeSources(map, staticSources(ids));
@@ -1197,7 +1202,7 @@ export function addStaticLayers(
       "text-halo-width": 1.5,
     },
   });
-  applyRouteFilter(map, ids, hiddenRoutes, hiddenStops);
+  applyRouteFilter(map, ids, hiddenRoutes, shared);
   return true;
 }
 
@@ -1223,12 +1228,26 @@ export function removeSources(map: MlMap, sources: readonly string[]): void {
   for (const s of sources) if (map.getSource(s)) map.removeSource(s);
 }
 
+/**
+ * A feed's stops that other loaded feeds share (docs/DESIGN.md#shared-stops; the engine's
+ * `syncSharedStops`), by stop_id: `hidden`, those another feed (or a twin) draws, and `kept`, those
+ * it draws that show whatever its own hidden routes, for another copy's routes there are shown.
+ */
+export interface SharedStops {
+  hidden: ReadonlySet<string>;
+  kept: ReadonlySet<string>;
+}
+export const NO_SHARED_STOPS: SharedStops = {
+  hidden: new Set(),
+  kept: new Set(),
+};
+
 /** Hide a feed's routes (`hidden`: their keys). */
 export function applyRouteFilter(
   map: MlMap,
   ids: FeedIds,
   hidden: ReadonlySet<string>,
-  hiddenStops: ReadonlySet<string> = new Set(),
+  shared: SharedStops = NO_SHARED_STOPS,
 ): void {
   const L = ids.layer;
   const visible: ExpressionSpecification = [
@@ -1267,16 +1286,25 @@ export function applyRouteFilter(
   ];
   for (const name of ["exchanges", "exchanges-label"])
     if (map.getLayer(L(name))) map.setFilter(L(name), stopVisible);
-  // Nor a stop another loaded feed draws (FeedSlot.hiddenStops).
+  // A bus stop also shows while another feed's routes at it are (`shared.kept`), and not where
+  // another loaded feed draws it (`shared.hidden`).
+  const busStopVisible: ExpressionSpecification =
+    shared.kept.size ?
+      [
+        "any",
+        stopVisible,
+        ["in", ["get", "stop"], ["literal", [...shared.kept]]],
+      ]
+    : stopVisible;
   const ownStop: ExpressionSpecification = [
     "!",
-    ["in", ["get", "stop"], ["literal", [...hiddenStops]]],
+    ["in", ["get", "stop"], ["literal", [...shared.hidden]]],
   ];
   for (const name of [VEHICLES_BEFORE_LAYER, "bus-stops", "bus-stops-focus"])
     if (map.getLayer(L(name)))
       map.setFilter(
         L(name),
-        hiddenStops.size ? ["all", stopVisible, ownStop] : stopVisible,
+        shared.hidden.size ? ["all", busStopVisible, ownStop] : busStopVisible,
       );
 }
 

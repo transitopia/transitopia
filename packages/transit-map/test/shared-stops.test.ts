@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { PlacesFile } from "@transitopia/shared/features.ts";
-import { sharedStopOwners } from "../src/plans.ts";
+import { sharedStopCopies, sharedStopOwners } from "../src/plans.ts";
+import {
+  mergeStopStyles,
+  type StopStyle,
+} from "../src/layers/bus-frequency.ts";
 
 const places = (
   feed: string,
@@ -73,6 +77,86 @@ describe("sharedStopOwners (docs/DESIGN.md#shared-stops)", () => {
     });
     expect(sharedStopOwners([calgary]).get("calgary-transit")).toEqual(
       new Map([["9941", { feed: "calgary-transit", stop: "5864" }]]),
+    );
+  });
+
+  it("lists the copies each feed draws", () => {
+    const calgary = places("calgary-transit", {
+      "5864": "st-pb0j07f5-5864",
+      "9941": "st-pb0j07f5-5864",
+    });
+    expect(
+      sharedStopCopies(sharedStopOwners([kelowna, okanagan, calgary])),
+    ).toEqual(
+      new Map([
+        [
+          "bc-transit-kelowna",
+          new Map([
+            [
+              "140159",
+              [{ feed: "bc-transit-okanagan-shuswap", stop: "140159" }],
+            ],
+          ]),
+        ],
+        [
+          "calgary-transit",
+          new Map([["5864", [{ feed: "calgary-transit", stop: "9941" }]]]),
+        ],
+      ]),
+    );
+  });
+});
+
+describe("mergeStopStyles (one tick from every feed's routes)", () => {
+  const style = (s: Partial<StopStyle>): StopStyle => ({
+    wait: Infinity,
+    idle: false,
+    dim: false,
+    brand: -1,
+    ...s,
+  });
+  const other = (s: Partial<StopStyle>) => ({
+    style: style(s),
+    sameFeed: false,
+  });
+
+  it("shows the best wait of every copy", () => {
+    // Kelowna's routes every 30 min, Okanagan-Shuswap's 90 every 20.
+    expect(mergeStopStyles(style({ wait: 30 }), [other({ wait: 20 })])).toEqual(
+      style({ wait: 20 }),
+    );
+  });
+
+  it("shows another feed's routes while its own are hidden or idle", () => {
+    // Its own feed's routes all hidden: no wait, not idle.
+    expect(mergeStopStyles(style({}), [other({ wait: 15 })]).wait).toBe(15);
+    // Nothing runs in any copy, but a shown route stops there: idle.
+    expect(mergeStopStyles(style({}), [other({ idle: true })]).idle).toBe(true);
+    expect(
+      mergeStopStyles(style({ idle: true }), [other({ wait: 15 })]).idle,
+    ).toBe(false);
+  });
+
+  it("takes the focused route's copy while it's another feed's", () => {
+    const merged = mergeStopStyles(style({ wait: 5, dim: true }), [
+      other({ wait: 20 }),
+    ]);
+    expect(merged).toEqual(style({ wait: 20 }));
+    expect(
+      mergeStopStyles(style({ wait: 5, dim: true }), [
+        other({ wait: 20, dim: true }),
+      ]),
+    ).toEqual(style({ wait: 5, dim: true }));
+  });
+
+  it("keeps a brand only where every copy is its own feed's and shows it", () => {
+    expect(
+      mergeStopStyles(style({ wait: 10, brand: 0 }), [other({ wait: 30 })])
+        .brand,
+    ).toBe(-1);
+    const twin = { style: style({ wait: 10, brand: 0 }), sameFeed: true };
+    expect(mergeStopStyles(style({ wait: 10, brand: 0 }), [twin]).brand).toBe(
+      0,
     );
   });
 });

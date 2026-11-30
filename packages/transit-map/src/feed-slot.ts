@@ -83,9 +83,11 @@ import {
   applyRouteFilter,
   applyStopsVisibility,
   fadeColor,
+  NO_SHARED_STOPS,
   removeSources,
   setFerryPair,
   setRouteColors,
+  type SharedStops,
 } from "./layers/static.ts";
 import {
   addTrackDebugLayers,
@@ -175,10 +177,10 @@ export class FeedSlot {
   /** Its routes (keys) whose every group is hidden. */
   hidden: ReadonlySet<string> = new Set();
   /**
-   * Its stops (stop_ids) another loaded feed draws: a stop several feeds serve is drawn once
-   * (docs/DESIGN.md#shared-stops; the engine's `syncSharedStops`).
+   * Its stops other loaded feeds share: a stop several feeds serve is drawn once, from all their
+   * routes (docs/DESIGN.md#shared-stops; the engine's `syncSharedStops`).
    */
-  hiddenStops: ReadonlySet<string> = new Set();
+  sharedStops: SharedStops = NO_SHARED_STOPS;
   /** Its plan's tiles in view have loaded since its lines' source was (re)added. */
   linesReady = false;
   /** The ferry berth pair last applied to the map (re-applied after the style reloads). */
@@ -327,21 +329,23 @@ export class FeedSlot {
       return false;
     this.hidden = hidden;
     if (map) {
-      applyRouteFilter(map, this.ids, this.hidden, this.hiddenStops);
+      applyRouteFilter(map, this.ids, this.hidden, this.sharedStops);
       applyTrackFilter(map, this.ids, this.hidden);
     }
     return true;
   }
 
-  /** Set the stops another feed draws, and filter them out on the map (when `map` is given). */
-  setHiddenStops(stops: ReadonlySet<string>, map: MlMap | undefined): void {
+  /** Set its shared stops, and filter its stops on the map by them (when `map` is given). */
+  setSharedStops(shared: SharedStops, map: MlMap | undefined): void {
+    const same = (a: ReadonlySet<string>, b: ReadonlySet<string>) =>
+      a.size === b.size && [...a].every((s) => b.has(s));
     if (
-      stops.size === this.hiddenStops.size
-      && [...stops].every((s) => this.hiddenStops.has(s))
+      same(shared.hidden, this.sharedStops.hidden)
+      && same(shared.kept, this.sharedStops.kept)
     )
       return;
-    this.hiddenStops = stops;
-    if (map) applyRouteFilter(map, this.ids, this.hidden, this.hiddenStops);
+    this.sharedStops = shared;
+    if (map) applyRouteFilter(map, this.ids, this.hidden, this.sharedStops);
   }
 
   /**
@@ -585,7 +589,7 @@ export class FeedSlot {
         tiles,
         opts.theme,
         this.hidden,
-        this.hiddenStops,
+        this.sharedStops,
       )
     )
       this.linesReady = false;
