@@ -4,6 +4,7 @@
 // proposes the same groups.
 
 import { distM } from "../geo.ts";
+import type { ServicePlan } from "./types.ts";
 
 /** Same-named stations closer than this are one station (m). */
 export const STATION_MERGE_M = 400;
@@ -51,4 +52,21 @@ export function groupStations<
     else groups.push([s]);
   }
   return groups;
+}
+
+/**
+ * The station each stop is at, by index into `plan.stops`, as a key: its GTFS parent station, else the
+ * plan station that groups it (PlanStation.stops), else its name without " @ …". Platforms of one
+ * station share a key, which is how run inference and platform mapping tell where a train can turn.
+ */
+export function stationKeys(
+  plan: Pick<ServicePlan, "stops" | "stations">,
+): (si: number) => string {
+  const grouped = new Map<string, string>();
+  for (const st of plan.stations)
+    for (const id of st.stops ?? []) grouped.set(id, st.id);
+  return (si) => {
+    const s = plan.stops[si]!;
+    return s.parent ?? grouped.get(s.id) ?? s.name.replace(/\s*@.*$/, "");
+  };
 }

@@ -128,6 +128,12 @@ export interface PlanStation {
   lon: number;
   lat: number;
   routes: string[];
+  /**
+   * Its platforms that have no GTFS parent station, grouped into it by name (Calgary's "NB Anderson
+   * CTrain Station" and "SB Anderson CTrain Station": feed.json → stationNames), by stop id.
+   * Absent where every platform has a parent (`PlanStop.parent`): `stationKeys` covers both.
+   */
+  stops?: string[] | undefined;
 }
 
 /** A distinct (shape, stop sequence) combination shared by many trips. */

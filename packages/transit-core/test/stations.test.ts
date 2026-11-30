@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { groupStations, stationName } from "../src/plan/stations.ts";
+import {
+  groupStations,
+  stationKeys,
+  stationName,
+} from "../src/plan/stations.ts";
 
 // As config/feeds/calgary-transit/feed.json → stationNames.
 const calgary = [
@@ -39,5 +43,43 @@ describe("station names", () => {
       { name: "Anderson", lon: -113.0, lat: 50.9577 },
     ]);
     expect(groups.map((g) => g.length)).toEqual([2, 1]);
+  });
+});
+
+describe("station keys", () => {
+  it("groups platforms by parent, by the plan's station, else by name", () => {
+    const stop = (id: string, name: string, parent?: string) => ({
+      id,
+      name,
+      lon: 0,
+      lat: 0,
+      ...(parent ? { parent } : {}),
+    });
+    const key = stationKeys({
+      stops: [
+        stop("1", "Waterfront Station @ Platform 1", "99900"),
+        stop("2", "Waterfront Station @ Platform 2", "99900"),
+        stop("3", "NB Anderson CTrain Station"),
+        stop("4", "SB Anderson CTrain Station"),
+        stop("5", "Waterfront Station @ Canada Line"),
+      ],
+      stations: [
+        {
+          id: "3",
+          name: "Anderson",
+          lon: 0,
+          lat: 0,
+          routes: ["red-line"],
+          stops: ["3", "4"],
+        },
+      ],
+    });
+    expect([0, 1, 2, 3, 4].map(key)).toEqual([
+      "99900",
+      "99900",
+      "3",
+      "3",
+      "Waterfront Station",
+    ]);
   });
 });

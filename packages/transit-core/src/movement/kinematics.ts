@@ -8,6 +8,11 @@ export interface Kinematics {
   minCruiseFraction: number;
   dwell: number; // s
   length: number; // m
+  /**
+   * One car's length (m), where trains run with different numbers of cars: a run's length is then
+   * its consist's cars × this (`withConsist`), and `length` the longest train's.
+   */
+  carLength?: number | undefined;
   width: number; // m
   profile: "trapezoid" | "linear";
 }
@@ -36,6 +41,16 @@ export function kinematicsFor(
     ),
   );
   return { ...base, ...over };
+}
+
+/** A run's kinematics: its line's, as long as its consist where that says how many cars. */
+export function withConsist(
+  k: Kinematics,
+  consist: { cars?: number | undefined } | undefined,
+): Kinematics {
+  return consist?.cars && k.carLength ?
+      { ...k, length: consist.cars * k.carLength }
+    : k;
 }
 
 /**

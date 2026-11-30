@@ -14,6 +14,7 @@ import type {
 import {
   distanceAt,
   trackKinematics,
+  withConsist,
   solveLeg,
   speedAt,
   type Kinematics,
@@ -155,7 +156,7 @@ export class TrainPlayback {
     });
     this.runs = file.runs
       .map((run) => {
-        const k = this.kin(run.line);
+        const k = withConsist(this.kin(run.line), run.consist);
         const events: TimedEvent[] = run.events.map((e) => {
           if (e.k !== "trip") return { e, t0: e.t0, t1: e.t1 };
           const t = pp.tripIndex.get(e.trip);

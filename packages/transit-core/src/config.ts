@@ -66,6 +66,7 @@ const kinematicsShape = {
   minCruiseFraction: share,
   dwell: nonNeg,
   length: pos,
+  carLength: pos.exactOptional(),
   width: pos,
   profile: z.enum(["trapezoid", "linear"]),
 };
@@ -105,6 +106,9 @@ const kinematics: z.ZodType<KinematicsConfig> = z
 
 // --- operations.json ---
 
+/** A time of day, "HH:MM", in seconds since the service day's start. */
+const secondOfDay = hhmm.transform((t) => minuteOfDay(t) * 60);
+
 const operations: z.ZodType<OperationsConfig> = z.strictObject({
   fleets: z.strictObject({ groups: z.array(z.array(z.string()).min(1)) }),
   turnback: z.strictObject({
@@ -124,6 +128,13 @@ const operations: z.ZodType<OperationsConfig> = z.strictObject({
     runIntoYardM: nonNeg,
     againstTrafficPenalty: nonNeg,
   }),
+  consists: z
+    .strictObject({
+      cars: z.number().int().positive(),
+      peakCars: z.number().int().positive(),
+      peaks: z.array(z.tuple([secondOfDay, secondOfDay])),
+    })
+    .exactOptional(),
 });
 
 // --- config/server/: server.json, recording.json ---

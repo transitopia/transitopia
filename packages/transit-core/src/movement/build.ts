@@ -32,6 +32,7 @@ import type {
 } from "./types.ts";
 import type { SegmentKind } from "../infra/types.ts";
 import type { PlanStop } from "../plan/types.ts";
+import { stationKeys } from "../plan/stations.ts";
 
 export interface OperationsConfig {
   fleets: { groups: string[][] };
@@ -52,6 +53,13 @@ export interface OperationsConfig {
     runIntoYardM: number;
     againstTrafficPenalty: number;
   };
+  /**
+   * How many cars each run has, where trains vary (the CTrain's 3 and 4): `peakCars` for a run with
+   * a trip departing in a weekday peak (`peaks`: [from, to] in seconds since the service day's
+   * start), else `cars`. Without it, runs' consists are unknown and trains are their line's length.
+   */
+  consists?:
+    { cars: number; peakCars: number; peaks: [number, number][] } | undefined;
 }
 
 interface TripInfo {
@@ -206,8 +214,7 @@ export function buildMovements({
   };
 
   // --- trips ---
-  const stationOf = (si: number) =>
-    plan.stops[si]!.parent ?? plan.stops[si]!.name.replace(/\s*@.*$/, "");
+  const stationOf = stationKeys(plan);
   const trips: TripInfo[] = [];
   let unplaced = 0;
   for (const service of services) {
@@ -698,6 +705,22 @@ export function buildMovements({
   const starts = trips
     .filter((t) => !hasPrev.has(t))
     .sort((a, b) => a.dep - b.dep);
+  // Weekday files get peak consists: a service running on a weekday by the calendar.
+  const weekday = plan.calendar.calendar.some(
+    (c) => services.has(c.serviceId) && c.days.slice(0, 5).some(Boolean),
+  );
+  const consistOf = (deps: number[]): Run["consist"] =>
+    ops.consists && {
+      cars:
+        (
+          weekday
+          && deps.some((d) =>
+            ops.consists!.peaks.some(([a, b]) => d >= a && d < b),
+          )
+        ) ?
+          ops.consists.peakCars
+        : ops.consists.cars,
+    };
   let runNo = 0;
   for (const first of starts) {
     const events: RunEvent[] = [];
@@ -725,7 +748,9 @@ export function buildMovements({
 
     let cur: TripInfo | undefined = first;
     let berth: Berth | undefined;
+    const deps: number[] = [];
     while (cur) {
+      deps.push(cur.dep);
       const link = next.get(cur);
       const visit = visits.get(cur);
       events.push({
@@ -794,6 +819,8 @@ export function buildMovements({
       );
       run.toYard = inPath.pieces[inPath.pieces.length - 1]!.seg;
     }
+    const consist = consistOf(deps);
+    if (consist) run.consist = consist;
     runs.push(run);
   }
 

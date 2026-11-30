@@ -6,8 +6,10 @@
 //
 //  1. Route consistency: within each stop pattern, consecutive stops must be reachable without
 //     reversing (Viterbi over candidates × direction; cost = route length + distance penalty).
-//  2. Distinct tracks: different numbered platforms at a station are different tracks, except an
-//     arrival-only and a departure-only platform at a terminus, which may be one berth.
+//  2. Distinct tracks: a station's separate platforms are different tracks, except an arrival-only
+//     and a departure-only platform at a terminus, which may be one berth. Separate platforms are
+//     numbered ones (the SkyTrain's "@ Platform 2"), or several platforms without a parent station
+//     that the plan groups into one (Calgary's "NB …" and "SB … CTrain Station": PlanStation.stops).
 //  3. Turnbacks: at each terminus, arriving trains must be able to reach a departure platform of
 //     their line (reversing at dead ends, in pockets/tails, or in place).
 //
@@ -19,6 +21,7 @@ import type { LonLat } from "../geo.ts";
 import type { PlanStop, ServicePlan } from "../plan/types.ts";
 import type { Dir, TrackGraph, TrackPos } from "./graph.ts";
 import type { SegmentKind } from "./types.ts";
+import { stationKeys } from "../plan/stations.ts";
 
 export interface PlatformOverride {
   /** GTFS stop_name, e.g. "Waterfront Station @ Platform 2". */
@@ -236,8 +239,7 @@ export function mapPlatforms(
   };
 
   // --- station roles ---
-  const stationOf = (si: number) =>
-    plan.stops[si]!.parent ?? plan.stops[si]!.name.replace(/\s*@.*$/, "");
+  const stationOf = stationKeys(plan);
   const role = new Map<number, Set<"arr" | "dep" | "thru">>();
   for (const p of railPatterns) {
     p.stops.forEach((si, i) => {
@@ -256,6 +258,14 @@ export function mapPlatforms(
   };
   const mayShare = (a: number, b: number) =>
     (only(a, "arr") && only(b, "dep")) || (only(a, "dep") && only(b, "arr"));
+  // Rule 2's separate platforms.
+  const grouped = new Set(
+    plan.stations.flatMap((st) =>
+      (st.stops?.length ?? 0) > 1 ? st.stops! : [],
+    ),
+  );
+  const separate = (si: number) =>
+    Boolean(plan.stops[si]!.platform) || grouped.has(plan.stops[si]!.id);
 
   // --- evaluation ---
   const pick = (sol: Solution, pins: Pins, si: number): number => {
@@ -459,7 +469,7 @@ export function mapPlatforms(
 
   const pins: Pins = new Map();
   let sol = evaluate(pins);
-  const numbered = railStops.filter((si) => plan.stops[si]!.platform);
+  const numbered = railStops.filter(separate);
   // Stations adjacent in any pattern, for joint re-solving.
   const neighbours = new Map<string, Set<string>>();
   for (const p of railPatterns) {
@@ -474,7 +484,7 @@ export function mapPlatforms(
     group.reduce((n, si) => n * Math.max(1, candidatesFor(si).length), 1);
   const MAX_COMBOS = 3000;
 
-  // Rule 2: distinct tracks for distinct numbered platforms (one station at a time).
+  // Rule 2: distinct tracks for separate platforms (one station at a time).
   const sharedOk = new Set<string>();
   for (let iter = 0; iter < 80; iter++) {
     const byTrack = new Map<string, number[]>();
@@ -541,9 +551,7 @@ export function mapPlatforms(
     const best = bestPinning(
       saved,
       group,
-      (a, b) =>
-        !mayShare(a, b)
-        && Boolean(plan.stops[a]!.platform && plan.stops[b]!.platform),
+      (a, b) => !mayShare(a, b) && separate(a) && separate(b),
     );
     if (best && best.total < sol.total) {
       for (const si of group) pins.delete(si);

@@ -108,6 +108,12 @@ async function importNetwork(net: NetworkInfo) {
       && (include.has(w.id) || isTrack(w, net.osm.railway, routeMembers))
     )
       ways.push(w);
+  // Kinds OSM's tags get wrong (kindOf reads viz:kind first).
+  for (const { way, kind } of osmOverrides.kinds ?? []) {
+    const w = allWays.get(way);
+    if (!w) throw new Error(`overrides.json → osm.kinds: no OSM way ${way}`);
+    w.tags = { ...w.tags, "viz:kind": kind };
+  }
   const wayLines = new Map<number, Set<LineKey>>();
   for (const r of relations) {
     const line = lineOf(r.tags?.name);

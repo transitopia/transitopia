@@ -140,7 +140,7 @@ const STOP_OFFSET_WARN_M = 150;
  * stops and weekday speeds. 20: weekday figures for the regular week in the feed's first 5 weeks
  * (schedule/frequency.ts → regularWeek), not its longest timetable period. 21: bays' letters from
  * OSM where the GTFS has none. 22: track-level routes are kind "track" (in place of "skytrain"),
- * whatever their mode.
+ * whatever their mode, and stations list their platforms without a parent station (`stops`).
  */
 const PLAN_FORMAT = 22;
 
@@ -534,6 +534,10 @@ export async function buildPlan(
       lon: Number(row.stop_lon),
       lat: Number(row.stop_lat),
       routes: [...rs],
+      // A platform without a parent station is a station of its own until grouped below.
+      ...(row.parent_station || row.location_type === "1" ?
+        {}
+      : { stops: [id] }),
     });
   }
   // Merge same-named stations close together (e.g. standalone WCE stops beside the SkyTrain
@@ -542,10 +546,15 @@ export async function buildPlan(
     stations.sort(
       (a, b) => b.routes.length - a.routes.length || a.id.localeCompare(b.id),
     ),
-  ).map(([first, ...rest]) => ({
-    ...first!,
-    routes: [...new Set([first!, ...rest].flatMap((s) => s.routes))],
-  }));
+  ).map(([first, ...rest]) => {
+    const all = [first!, ...rest];
+    const platforms = all.flatMap((s) => s.stops ?? []);
+    return {
+      ...first!,
+      routes: [...new Set(all.flatMap((s) => s.routes))],
+      ...(platforms.length ? { stops: platforms } : {}),
+    };
+  });
   stations.length = 0;
   stations.push(...merged.sort((a, b) => a.name.localeCompare(b.name)));
 

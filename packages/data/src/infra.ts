@@ -5,7 +5,10 @@ import { join } from "node:path";
 import { PUBLIC_DIR, networkPaths, readJson, readManifest } from "./paths.ts";
 import { readPlan } from "./plans.ts";
 import { TrackGraph } from "@transitopia/transit-core/infra/graph.ts";
-import type { InfraCollection } from "@transitopia/transit-core/infra/types.ts";
+import type {
+  InfraCollection,
+  SegmentKind,
+} from "@transitopia/transit-core/infra/types.ts";
 import type {
   PatternPlatformRule,
   PlatformOverride,
@@ -21,7 +24,15 @@ export interface TurnOverride {
 }
 
 export interface Overrides {
-  osm: { includeWays: number[]; excludeWays: number[] };
+  osm: {
+    includeWays: number[];
+    excludeWays: number[];
+    /**
+     * A segment kind for OSM ways whose tags say otherwise (applied by import-osm): the CTrain's
+     * tail tracks beyond its end stations are tagged service=yard.
+     */
+    kinds?: { way: number; kind: SegmentKind; note?: string }[];
+  };
   /** GeoJSON file (in the network's infrastructure/) of track missing from OSM, joined by coordinates. */
   addTrack?: string;
   turns: { add: TurnOverride[]; remove: TurnOverride[] };
