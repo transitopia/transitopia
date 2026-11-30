@@ -1,0 +1,17 @@
+{
+  "$comment": "Rail network record (docs/DESIGN.md#feeds-operators-and-rail-networks): Calgary's CTrain light rail, the Red and Blue Lines (infrastructure/), and how trains run on it (operations.json, dispatch.json). Its dispatch patches and track are published under data/networks/ctrain/.",
+  "id": "ctrain",
+  "name": "CTrain",
+  "timezone": "America/Edmonton",
+  "$signalling": "How the network is signalled, which says what the dispatcher models (packages/transit-core/DESIGN.md#dispatcher). The CTrain has wayside block signals on its own right of way and runs on sight with traffic signals on 7 Avenue downtown; modelled as moving block with a larger safety margin (dispatch.json) for now. guess, OPEN-QUESTIONS #3.",
+  "signalling": "moving-block",
+  "$bbox": "Where its track is fetched from OpenStreetMap (npm run data:osm), [west, south, east, north]: Calgary, from Tuscany and 69 Street to Saddletowne and Somerset–Bridlewood, with room for the Green Line.",
+  "bbox": [-114.35, 50.85, -113.85, 51.2],
+  "$osm": "How its track is tagged in OpenStreetMap: railway=light_rail, and each line's route relations by name (track they list is coloured as that line).",
+  "osm": {
+    "railway": "light_rail",
+    "lines": { "red-line": "CTrain Red Line", "blue-line": "CTrain Blue Line" }
+  },
+  "$feeds": "The feeds whose track-level routes (routes.json → kind \"track\") run on it (config/feeds/<id>/feed.json).",
+  "feeds": ["calgary-transit"]
+}

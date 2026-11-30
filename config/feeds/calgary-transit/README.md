@@ -8,7 +8,7 @@ The City of Calgary's buses, MAX lines and CTrain (feed `calgary-transit`), Tran
 | `routes.json` | Its overrides: the CTrain's names, colours and train length, the MAX lines' colours and bus length, and the school routes left out |
 | Settings | Everything else comes from [config/defaults/](../../defaults/) and the [operator.json](../../operators/calgary-transit/operator.json), each with a source or "guess" and a cross-reference to [OPEN-QUESTIONS.md](OPEN-QUESTIONS.md) |
 
-Drawn routes: every route in the feed but the school routes: the **CTrain**'s Red and Blue Lines along their shapes as light rail (from the timetable: there's no CTrain real-time data), the **MAX** lines (Orange, Purple, Yellow, Teal, Green) in their own colours, and every other bus coloured by frequency. Buses are live from GTFS-realtime where the server polls it, estimated from the timetable otherwise.
+Drawn routes: every route in the feed but the school routes: the **CTrain**'s Red and Blue Lines track-level, on the [`ctrain` rail network](../../networks/ctrain/README.md) (from the timetable, run inference and the dispatcher: there's no CTrain real-time data), the **MAX** lines (Orange, Purple, Yellow, Teal, Green) in their own colours, and every other bus coloured by frequency. Buses are live from GTFS-realtime where the server polls it, estimated from the timetable otherwise.
 
 ## What we know
 

@@ -193,11 +193,12 @@ config/
 | `bc-transit-east-kootenay` (BC Transit) | East Kootenay | Every bus route of Cranbrook, Kimberley, the Columbia Valley and the Elk Valley, one export, in `America/Edmonton` |
 | `bc-transit-northern-bc` (BC Transit) | Northern BC | Every bus route of Prince George and the Bulkley-Nechako, Smithers, Terrace–Kitimat–Hazeltons and Prince Rupert; 4 exports merged |
 | `bc-transit-peace` (BC Transit) | Peace Region | Every bus route of Dawson Creek and Fort St. John, in `America/Dawson_Creek`; 2 exports merged |
-| `calgary-transit` (Calgary Transit) | Calgary | Every bus route but the school routes (the MAX lines in their own colours) and the CTrain's Red and Blue Lines (shape-level light rail), in `America/Edmonton` |
+| `calgary-transit` (Calgary Transit) | Calgary | Every bus route but the school routes (the MAX lines in their own colours) and the CTrain's Red and Blue Lines (track-level light rail), in `America/Edmonton` |
 
 | Rail network | Feeds | Track |
 |---|---|---|
 | `skytrain` | `translink` | The Expo, Millennium and Canada Lines, imported from OSM |
+| `ctrain` | `calgary-transit` | The Red and Blue Lines (light rail), imported from OSM |
 
 The map shows whichever feeds are in view, so a route that runs from one agency's area into another's (the Fraser Valley's 66 to Lougheed Station, TransLink's West Coast Express to Mission City, Hullo to Nanaimo) is drawn and live wherever it runs. Operators are separate from feeds because one operator publishes many: BC Transit has a feed per transit system. Rail networks are separate from feeds because the two don't map one to one: one feed can run on many networks (VIA Rail), and one network can carry several feeds' trains (shared track). Nothing is keyed by an area in data, URLs or the database.
 

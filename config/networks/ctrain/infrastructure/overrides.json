@@ -1,0 +1,57 @@
+{
+  "$comment": "Hand fixes applied on top of the OSM import (packages/transit-core/DESIGN.md#track-graph); the format is in config/networks/skytrain/infrastructure/overrides.json. Refer to OSM ids and coordinates, never to generated segment ids. osm.kinds: {way, kind, note} sets the segment kind of an OSM way whose tags say otherwise.",
+  "osm": {
+    "includeWays": [],
+    "excludeWays": [],
+    "kinds": [
+      {
+        "way": 53332950,
+        "kind": "tail",
+        "note": "Tuscany: tail track beyond the station (OSM service=yard)"
+      },
+      {
+        "way": 300106439,
+        "kind": "tail",
+        "note": "Tuscany: the other tail track"
+      },
+      {
+        "way": 134163679,
+        "kind": "tail",
+        "note": "Somerset–Bridlewood: tail track beyond the station (OSM service=yard)"
+      },
+      {
+        "way": 824986558,
+        "kind": "tail",
+        "note": "Somerset–Bridlewood: the other tail track"
+      },
+      {
+        "way": 196818494,
+        "kind": "tail",
+        "note": "69 Street: tail track beyond the station (OSM service=yard)"
+      },
+      {
+        "way": 728936978,
+        "kind": "tail",
+        "note": "69 Street: the other tail track"
+      },
+      {
+        "way": 198245078,
+        "kind": "tail",
+        "note": "Saddletowne: tail track beyond the station (OSM service=yard)"
+      },
+      {
+        "way": 824992783,
+        "kind": "tail",
+        "note": "Saddletowne: the other tail track"
+      }
+    ],
+    "$kinds": "OSM tags the two tracks beyond each end station service=yard; they're tail tracks where trains turn back and are stored (from OSM's geometry; not yet checked on imagery: OPEN-QUESTIONS #4)."
+  },
+  "turns": {
+    "add": [],
+    "remove": []
+  },
+  "platforms": [],
+  "addTrack": "added-track.geojson",
+  "$addTrack": "Track missing from OSM: a crossover between the two tail tracks beyond 69 Street, where every Blue Line trip turns back but OSM has no link between the tracks within 2.5 km. Placed by guess, to be checked on imagery (OPEN-QUESTIONS #4)."
+}

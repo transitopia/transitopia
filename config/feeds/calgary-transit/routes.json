@@ -1,5 +1,5 @@
 {
-  "$comment": "How Calgary Transit's routes are drawn where the GTFS alone doesn't say; every route in the feed is drawn by default, and the format is in config/feeds/translink/routes.json. The GTFS has no route colours. The CTrain (route_type 0) is drawn along its shapes as light rail (track-level: issue #293, milestone 2); matched by its long name, keyed and labelled by its colour. The MAX lines are drawn in their own colours, keyed by their GTFS short names (MO, MP, …). Colours are guesses from Calgary Transit's maps (OPEN-QUESTIONS #5); the 302 BRT has no colour of its own yet (OPEN-QUESTIONS #5).",
+  "$comment": "How Calgary Transit's routes are drawn where the GTFS alone doesn't say; every route in the feed is drawn by default, and the format is in config/feeds/translink/routes.json. The GTFS has no route colours. The CTrain (route_type 0) is light rail, drawn track-level on the ctrain rail network (config/networks/ctrain/); matched by its long name, keyed and labelled by its colour. The MAX lines are drawn in their own colours, keyed by their GTFS short names (MO, MP, …). Colours are guesses from Calgary Transit's maps (OPEN-QUESTIONS #5); the 302 BRT has no colour of its own yet (OPEN-QUESTIONS #5).",
   "routes": [
     {
       "key": "red-line",
@@ -7,10 +7,12 @@
       "match": {
         "route_long_name": "Red Line - Somerset - Bridlewood/Tuscany CTrain"
       },
+      "kind": "track",
       "color": "#e4002b",
       "kinematics": {
         "length": 99,
-        "$comment": "guess: 4-car trains of ~24.7 m Siemens cars; some may run 3 cars (OPEN-QUESTIONS #4)"
+        "carLength": 24.7,
+        "$comment": "Siemens cars of ~24.7 m; the longest trains are 4 cars, and each run's cars are config/networks/ctrain/operations.json → consists (guess: OPEN-QUESTIONS #4)"
       }
     },
     {
@@ -19,10 +21,12 @@
       "match": {
         "route_long_name": "Blue Line - Saddletowne/69 Street CTrain"
       },
+      "kind": "track",
       "color": "#0076c0",
       "kinematics": {
         "length": 99,
-        "$comment": "guess: 4-car trains of ~24.7 m Siemens cars; some may run 3 cars (OPEN-QUESTIONS #4)"
+        "carLength": 24.7,
+        "$comment": "Siemens cars of ~24.7 m; the longest trains are 4 cars, and each run's cars are config/networks/ctrain/operations.json → consists (guess: OPEN-QUESTIONS #4)"
       }
     },
     {
