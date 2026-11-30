@@ -494,7 +494,7 @@ export class FeedSlot {
     }
     if (seg && !info.rail) {
       const rail =
-        seg.routes.some((r) => pp.routes.get(r)?.mode === "skytrain") ?
+        seg.routes.some((r) => pp.routes.get(r)?.kind === "track") ?
           this.store.railPathsFor(pp)
         : null;
       if (rail !== undefined)

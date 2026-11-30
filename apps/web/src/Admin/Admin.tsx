@@ -123,7 +123,7 @@ function Dashboard() {
               <ObservationCard key={o.id} row={o} />
             ))}
           </Section>
-          <NewCorrection />
+          <NewCorrection networks={data.networks} />
           <Features />
         </>
       : null}

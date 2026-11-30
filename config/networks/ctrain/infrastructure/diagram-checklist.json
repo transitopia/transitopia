@@ -1,0 +1,53 @@
+{
+  "$comment": "Independent checks of the track graph, so OSM errors surface in `npm run validate:infra`; the format is in config/networks/skytrain/infrastructure/diagram-checklist.json. Each item: a track feature that must exist within `radius` metres of `near` ([lon, lat]). End-station turnbacks are checked for every GTFS pattern, so they aren't listed here.",
+  "items": [
+    {
+      "name": "Anderson Garage",
+      "near": [
+        -114.075,
+        50.952
+      ],
+      "radius": 800,
+      "kinds": [
+        "yard"
+      ]
+    },
+    {
+      "name": "Haysboro Storage Facility",
+      "near": [
+        -114.078,
+        50.975
+      ],
+      "radius": 800,
+      "kinds": [
+        "yard"
+      ]
+    },
+    {
+      "name": "Oliver Bowen Maintenance Facility",
+      "near": [
+        -113.982,
+        51.103
+      ],
+      "radius": 1000,
+      "kinds": [
+        "yard"
+      ]
+    }
+  ],
+  "stations": {
+    "required": [
+      "NB Tuscany",
+      "SB Tuscany",
+      "NB Somerset",
+      "SB Somerset",
+      "NB Saddletowne",
+      "SB Saddletowne",
+      "EB 69 Street",
+      "WB 69 Street",
+      "EB City Hall",
+      "WB City Hall"
+    ],
+    "$required": "Platforms (GTFS stop names, by their start) that must be mapped to track: both platforms at each end station and at City Hall, where the lines meet."
+  }
+}

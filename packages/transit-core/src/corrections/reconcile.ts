@@ -88,9 +88,7 @@ export function railInputs(
   };
   const isoDate = `${serviceDate.slice(0, 4)}-${serviceDate.slice(4, 6)}-${serviceDate.slice(6, 8)}`;
   const railRoutes = new Set(
-    [...pp.routes.values()]
-      .filter((r) => r.kind === "skytrain")
-      .map((r) => r.key),
+    [...pp.routes.values()].filter((r) => r.kind === "track").map((r) => r.key),
   );
   for (const obs of observations) {
     if (obs.date !== isoDate) continue;
@@ -276,7 +274,7 @@ export function reconcileScheduled(
   };
   const services = pp.servicesOn(serviceDate);
   const isScheduled = (routeKey: string) =>
-    pp.routes.get(routeKey)?.kind !== "skytrain";
+    pp.routes.get(routeKey)?.kind !== "track";
   const candidates = [...services]
     .flatMap((s) => pp.tripsByService.get(s) ?? [])
     .filter((t) => isScheduled(t.route.key));

@@ -579,7 +579,7 @@ export function addStaticLayers(
     corridors: drawsCorridors(plan),
     bus: kinds.has("bus"),
     shape: kinds.has("shape"),
-    skytrain: kinds.has("skytrain"),
+    track: kinds.has("track"),
     stops: busStops.features.length > 0,
     stations: plan.stations.length > 0,
   };
@@ -589,7 +589,7 @@ export function addStaticLayers(
       name.startsWith("corridors") ? has.corridors
       : name.startsWith("routes-bus") ? has.bus
       : name.startsWith("routes-shape") ? has.shape
-      : name.startsWith("routes-skytrain") ? has.skytrain
+      : name.startsWith("routes-track") ? has.track
       : name.startsWith("bus-stops") ? has.stops
       : name.startsWith("stations") ? has.stations
       : true;
@@ -905,10 +905,10 @@ export function addStaticLayers(
     },
   });
   add({
-    id: L("routes-skytrain-casing"),
+    id: L("routes-track-casing"),
     type: "line",
     ...routes,
-    filter: ["==", ["get", "kind"], "skytrain"],
+    filter: ["==", ["get", "kind"], "track"],
     layout: { "line-join": "round", "line-cap": "round" },
     paint: {
       "line-color": casing,
@@ -929,10 +929,10 @@ export function addStaticLayers(
     },
   });
   add({
-    id: L("routes-skytrain"),
+    id: L("routes-track"),
     type: "line",
     ...routes,
-    filter: ["==", ["get", "kind"], "skytrain"],
+    filter: ["==", ["get", "kind"], "track"],
     layout: { "line-join": "round", "line-cap": "round" },
     paint: {
       "line-color": pieceColor,
@@ -978,10 +978,10 @@ export function addStaticLayers(
     },
   });
   add({
-    id: L("routes-skytrain-focus"),
+    id: L("routes-track-focus"),
     type: "line",
     ...routes,
-    filter: ["==", ["get", "kind"], "skytrain"],
+    filter: ["==", ["get", "kind"], "track"],
     layout: { "line-join": "round", "line-cap": "round" },
     paint: {
       "line-color": pieceColor,
@@ -1231,8 +1231,8 @@ export function applyRouteFilter(
     ["routes-bus-limited", BUS_LIMITED],
     ["routes-shape", shapeActive(ids)],
     ["routes-shape-inactive", shapeInactive(ids)],
-    ["routes-skytrain-casing", ["==", ["get", "kind"], "skytrain"]],
-    ["routes-skytrain", ["==", ["get", "kind"], "skytrain"]],
+    ["routes-track-casing", ["==", ["get", "kind"], "track"]],
+    ["routes-track", ["==", ["get", "kind"], "track"]],
   ] as [string, ExpressionSpecification][]) {
     if (map.getLayer(L(id))) map.setFilter(L(id), ["all", base, visible]);
   }

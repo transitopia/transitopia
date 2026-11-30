@@ -216,7 +216,7 @@ describe("feeds and rail networks", () => {
           "routes",
           readJson(join(FEEDS, f, "routes.json")),
         ).routes;
-        expect(routes.some((r) => r.kind === "skytrain")).toBe(true);
+        expect(routes.some((r) => r.kind === "track")).toBe(true);
       }
     });
 

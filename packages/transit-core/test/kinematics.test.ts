@@ -3,7 +3,10 @@ import {
   distanceAt,
   solveLeg,
   speedAt,
+  trackKinematics,
+  withConsist,
   type Kinematics,
+  type KinematicsConfig,
 } from "../src/movement/kinematics.ts";
 
 const train: Kinematics = {
@@ -54,5 +57,35 @@ describe("solveLeg", () => {
   it("is linear for buses", () => {
     const p = checkProfile(500, 60, { ...train, profile: "linear" });
     expect(distanceAt(p, 30)).toBeCloseTo(250, 6);
+  });
+});
+
+describe("track kinematics", () => {
+  it("looks each line up under its route's own mode, with the route's overrides", () => {
+    const cfg: KinematicsConfig = {
+      modes: {
+        skytrain: { ...train, length: 68 },
+        "light-rail": { ...train, length: 75, dwell: 30 },
+        bus: { ...train, length: 12 },
+      },
+      routes: { "red-line": { length: 99 } },
+      sizing: { minPixelLength: 1, minPixelWidth: 1, minScaleByZoom: [] },
+    };
+    const kin = trackKinematics(cfg, [
+      { key: "expo", mode: "skytrain" },
+      { key: "red-line", mode: "light-rail" },
+    ]);
+    expect(kin("expo").length).toBe(68);
+    expect(kin("red-line")).toMatchObject({ length: 99, dwell: 30 });
+    expect(() => kin("nowhere")).toThrow(/No route nowhere/);
+  });
+});
+
+describe("a run's consist", () => {
+  it("sets its length from its cars where its line has a car length", () => {
+    const k = { ...train, length: 99, carLength: 24.7 };
+    expect(withConsist(k, { cars: 3 }).length).toBeCloseTo(74.1);
+    expect(withConsist(k, undefined).length).toBe(99);
+    expect(withConsist({ ...train, length: 80 }, { cars: 3 }).length).toBe(80);
   });
 });

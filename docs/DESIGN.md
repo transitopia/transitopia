@@ -193,11 +193,12 @@ config/
 | `bc-transit-east-kootenay` (BC Transit) | East Kootenay | Every bus route of Cranbrook, Kimberley, the Columbia Valley and the Elk Valley, one export, in `America/Edmonton` |
 | `bc-transit-northern-bc` (BC Transit) | Northern BC | Every bus route of Prince George and the Bulkley-Nechako, Smithers, Terrace–Kitimat–Hazeltons and Prince Rupert; 4 exports merged |
 | `bc-transit-peace` (BC Transit) | Peace Region | Every bus route of Dawson Creek and Fort St. John, in `America/Dawson_Creek`; 2 exports merged |
-| `calgary-transit` (Calgary Transit) | Calgary | Every bus route but the school routes (the MAX lines in their own colours) and the CTrain's Red and Blue Lines (shape-level light rail), in `America/Edmonton` |
+| `calgary-transit` (Calgary Transit) | Calgary | Every bus route but the school routes (the MAX lines in their own colours) and the CTrain's Red and Blue Lines (track-level light rail), in `America/Edmonton` |
 
 | Rail network | Feeds | Track |
 |---|---|---|
 | `skytrain` | `translink` | The Expo, Millennium and Canada Lines, imported from OSM |
+| `ctrain` | `calgary-transit` | The Red and Blue Lines (light rail), imported from OSM |
 
 The map shows whichever feeds are in view, so a route that runs from one agency's area into another's (the Fraser Valley's 66 to Lougheed Station, TransLink's West Coast Express to Mission City, Hullo to Nanaimo) is drawn and live wherever it runs. Operators are separate from feeds because one operator publishes many: BC Transit has a feed per transit system. Rail networks are separate from feeds because the two don't map one to one: one feed can run on many networks (VIA Rail), and one network can carry several feeds' trains (shared track). Nothing is keyed by an area in data, URLs or the database.
 
@@ -210,7 +211,7 @@ Everything that comes from a feed is keyed by the feed, and happens once however
 - A feed's **observations** (sightings of its trips) are published at `data/feeds/<feed>/observations/`.
 - What's the **rail network's** is published under `data/networks/<id>/`: its track (`infra/`), and dispatch patches (`dispatch/`); its live dispatch is served at `/networks/<id>/live/dispatch` (and as an index at `/networks/<id>/dispatch`), its versions kept in `var/dispatch-history/<network>/` and the `dispatch_versions` table (`network_id`).
 
-**Track-level rail** runs on rail networks: `railNetworks()` in `packages/data/src/paths.ts` lists each network with each feed on it (`network.json` → `feeds`, whose routes of kind `skytrain` run on its track), and the rail pipelines loop over them (or take `--network <id>`). The server's live dispatcher, its corrections and `/admin` support one rail network so far (`railNetwork()`, which fails at startup if there are more), but everything they keep is keyed by its id, so a second network needs only a dispatcher per network. `network.json` → `signalling` says what the dispatcher models (only `moving-block` so far).
+**Track-level rail** runs on rail networks: `railNetworks()` in `packages/data/src/paths.ts` lists each network with each feed on it (`network.json` → `feeds`, whose routes of kind `track` run on its track), and the rail pipelines loop over them (or take `--network <id>`). The server runs a live dispatcher per network, each applying the observation sets of its feed (`observation_sets.feed_id`; `/admin` asks which network a new set is for), and keeps everything by network id. A network's dispatch covers one feed so far: `railNetworks()` fails on a network listing several. `network.json` → `signalling` says what the dispatcher models (only `moving-block` so far).
 
 Live data is per feed and per rail network, so every view showing a feed shares one cached response: `/feeds/<id>/live` (`vehicles`, `changes`, `ais`) and `/networks/<id>/live/dispatch` (`dispatch`). A feed's service changes are at `/feeds/<id>/days/<date>/changes`, its AIS day files at `/feeds/<id>/days/<date>/ais`. The map polls each feed it shows and each rail network they run on.
 

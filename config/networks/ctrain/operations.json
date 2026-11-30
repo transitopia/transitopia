@@ -1,0 +1,55 @@
+{
+  "$comment": "CTrain operating assumptions for run inference and movements (packages/transit-core/DESIGN.md#run-inference); the settings are explained in config/networks/skytrain/operations.json. All 'guess' unless noted (OPEN-QUESTIONS #1, #2). Times in seconds, distances in metres, speeds in km/h.",
+  "fleets": {
+    "$comment": "Lines whose trains are interchangeable, so a run may continue from one line's trip onto another's (interlining). The Red and Blue Lines run the same Siemens cars from the same garages, and share track downtown on 7 Avenue. guess, OPEN-QUESTIONS #1",
+    "groups": [
+      [
+        "red-line",
+        "blue-line"
+      ]
+    ]
+  },
+  "turnback": {
+    "$minLayoverS": "Minimum time from arrival at an end station to departure of the next trip: unloading, the operator walking to the other cab, loading. Trains have operators, so longer than the SkyTrain's 75 s. guess, OPEN-QUESTIONS #2",
+    "minLayoverS": 180,
+    "$maxLayoverS": "Longer gaps end the run (train goes to a yard) rather than waiting at the end station.",
+    "maxLayoverS": 2400,
+    "$stubMaxLayoverS": "At stub ends a train that would wait longer than this for a departure returns to a yard empty instead of occupying the platform. guess",
+    "stubMaxLayoverS": 900,
+    "$maxPullUpM": "An in-place turnback waits at the buffer of a dead-ended platform track only when the buffer is within this distance of the platform stop. guess",
+    "maxPullUpM": 100,
+    "maxTurnbackM": 4000,
+    "unloadS": 30,
+    "$speedFactor": "Turnbacks run at this fraction of line max speed: through crossovers, on sight. guess",
+    "speedFactor": 0.5,
+    "$reversalS": "Time to change ends: the operator walks the length of the train (up to 4 cars, ~100 m). guess, OPEN-QUESTIONS #2",
+    "reversalS": 120
+  },
+  "yard": {
+    "$comment": "Pull-outs and pull-ins between yards and the first/last platform of each run: Anderson Garage and Haysboro Storage on the Red Line south, the Oliver Bowen Maintenance Facility on the Blue Line northeast, and the short storage tracks OSM tags as yard beyond some end stations. The nearest reachable yard by track distance is used (OPEN-QUESTIONS #1).",
+    "maxDeadheadM": 40000,
+    "$pullOutLeadS": "Pull-outs arrive at the first platform this long before the first departure.",
+    "pullOutLeadS": 120,
+    "$deadheadSpeedFactor": "Deadheads run at this fraction of line max speed: about the line's average including stops and street running, so pull-outs don't catch up with trains in service.",
+    "deadheadSpeedFactor": 0.5,
+    "$runIntoYardM": "How far into the yard a pulling-in train is drawn before it disappears (and a pull-out appears).",
+    "runIntoYardM": 150,
+    "$againstTrafficPenalty": "Pull-outs and pull-ins keep to the normal direction of traffic: running against it costs this many extra metres per metre when choosing their path.",
+    "againstTrafficPenalty": 3
+  },
+  "consists": {
+    "$comment": "How many cars each run has: 4 for a run with a trip leaving in a weekday peak, else 3 (the Siemens cars are about 24.7 m: routes.json → kinematics.carLength). guess, config/feeds/calgary-transit/OPEN-QUESTIONS.md #4",
+    "cars": 3,
+    "peakCars": 4,
+    "peaks": [
+      [
+        "06:00",
+        "09:00"
+      ],
+      [
+        "15:00",
+        "18:30"
+      ]
+    ]
+  }
+}

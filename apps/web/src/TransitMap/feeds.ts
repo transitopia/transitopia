@@ -93,13 +93,3 @@ export const FEEDS: readonly FeedConfig[] = [
 ]
   .sort()
   .map(feedConfig);
-
-/**
- * The rail network whose corrections /admin reviews: the server's live dispatcher and corrections
- * support one so far.
- */
-export function railNetwork(): NetworkInfo {
-  if (NETWORKS.length !== 1)
-    throw new Error(`Expected one rail network, found ${NETWORKS.length}`);
-  return NETWORKS[0]!;
-}

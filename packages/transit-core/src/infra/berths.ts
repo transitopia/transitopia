@@ -6,7 +6,7 @@
 import { distM } from "../geo.ts";
 import type { PlanStop } from "../plan/types.ts";
 import type { Dir, PathPiece, TrackGraph, TrackPos } from "./graph.ts";
-import type { LineKey, SegmentKind } from "./types.ts";
+import type { SegmentKind } from "./types.ts";
 
 /** Platforms sit on running track, never on crossovers, spurs or in yards. */
 export const PLATFORM_KINDS = new Set<SegmentKind>([
@@ -46,7 +46,7 @@ export function stubsNear(
     .filter(
       (sg) =>
         PLATFORM_KINDS.has(sg.kind)
-        && sg.lines.includes(line as LineKey)
+        && sg.lines.includes(line)
         && (g.isDeadEnd(sg.id, 1) || g.isDeadEnd(sg.id, -1))
         && sg.coords.some((c) => distM(c, [stop.lon, stop.lat]) < STUB_NEAR_M),
     )

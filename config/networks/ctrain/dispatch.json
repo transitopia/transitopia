@@ -1,0 +1,16 @@
+{
+  "$comment": "Signalling-aware dispatcher (packages/transit-core/DESIGN.md#dispatcher); the settings are explained in config/networks/skytrain/dispatch.json. The CTrain has wayside block signals and drives on sight on 7 Avenue, which the dispatcher doesn't model yet: it runs moving block with a larger safety margin than the SkyTrain's CBTC (network.json → signalling). Every value is a guess until OPEN-QUESTIONS #3 is answered.",
+  "stepS": 1,
+  "$safetyMarginM": "Moving block: a train's authority ends this far behind the rear of the train ahead, or before a fouling point it may not pass. Larger than the SkyTrain's 30 m, standing in for fixed blocks. guess, OPEN-QUESTIONS #3",
+  "safetyMarginM": 80,
+  "$foulingM": "A train within this distance of a switch or crossing fouls it. guess, OPEN-QUESTIONS #3",
+  "foulingM": 20,
+  "$minHoldS": "When a train runs late, a layover or turnback hold shrinks to at most this (unloading and changing ends). guess, OPEN-QUESTIONS #2",
+  "minHoldS": 120,
+  "$maxWaitS": "Deadlock breaker: a train blocked this long is given authority anyway and the conflict is reported (validate:plan). It should never trigger on a feasible plan.",
+  "maxWaitS": 900,
+  "$crossingBufferS": "A train may cross a section another train has reserved (in the other direction) if it will be clear this long before the holder could get there. guess, OPEN-QUESTIONS #3",
+  "crossingBufferS": 30,
+  "$revenueFirst": "At a conflict point, trains in service go before empty moves; otherwise the train timetabled first goes first. guess, OPEN-QUESTIONS #3",
+  "revenueFirst": true
+}

@@ -61,7 +61,7 @@ export async function buildAllMovements(
   const { plan, graph, platforms, patternPositions, kin, ops } = input;
   const pp = preparePlan(plan, kin);
   const railKeys = new Set(
-    plan.routes.filter((r) => r.kind === "skytrain").map((r) => r.key),
+    plan.routes.filter((r) => r.kind === "track").map((r) => r.key),
   );
   const railServices = new Set(
     plan.trips

@@ -28,7 +28,7 @@ const FERRY: Model = { kind: "shape", mode: "ferry" };
 /**
  * How a route is modelled without an entry in routes.json, from its GTFS route_type (basic and
  * extended types). Buses run on GTFS-RT; rail and ferries along their shapes (track-level rail
- * needs an entry: kind "skytrain"); light rail, trams and streetcars (0, 900–906: Calgary's CTrain,
+ * needs an entry: kind "track"); light rail, trams and streetcars (0, 900–906: Calgary's CTrain,
  * Edmonton's LRT, Seattle's Link) along their shapes as mode "light-rail". Anything else (cable
  * cars, demand-responsive service such as type 715) is left out unless routes.json says how to draw it.
  */

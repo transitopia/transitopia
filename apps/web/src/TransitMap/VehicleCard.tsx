@@ -232,10 +232,10 @@ export const VehicleCard: React.FC<{
       onClose={close}
       footer={
         <>
-          {v.mode === "skytrain" && v.provenance === "estimated" ?
+          {route.kind === "track" && v.provenance === "estimated" ?
             <p className="mb-1">
-              There are no live SkyTrain positions, so trains are placed from
-              the timetable and our run inference.
+              There are no live positions for these trains, so they're placed
+              from the timetable and our run inference.
             </p>
           : null}
           <p>Source: {v.source}</p>

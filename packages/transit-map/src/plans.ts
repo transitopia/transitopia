@@ -745,7 +745,7 @@ export class PlanStore {
         out.push(...pb.vehiclesAt(sec, date, routes));
         const nonRail = new Set(
           [...(routes ?? pp.routes.keys())].filter(
-            (k) => pp.routes.get(k)?.kind !== "skytrain",
+            (k) => pp.routes.get(k)?.kind !== "track",
           ),
         );
         out.push(
@@ -985,7 +985,7 @@ function railServices(pp: PreparedPlan): Set<string> {
     const starts = patternStarts(pp.plan);
     s = new Set(
       pp.plan.patterns
-        .filter((p) => pp.routes.get(p.route)?.kind === "skytrain")
+        .filter((p) => pp.routes.get(p.route)?.kind === "track")
         .flatMap((p) => Object.keys(starts[p.id]!)),
     );
     railServiceCache.set(pp.plan, s);

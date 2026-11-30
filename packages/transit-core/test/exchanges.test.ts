@@ -99,7 +99,7 @@ describe("busHubs", () => {
     routes: [
       { key: "99", kind: "bus" },
       { key: "R6", kind: "bus" },
-      { key: "expo", kind: "skytrain" },
+      { key: "expo", kind: "track" },
     ],
     stops: [
       stop("u7", "UBC Exchange @ Bay 7", -123.2475, 49.2676),

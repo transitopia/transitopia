@@ -7,7 +7,7 @@
       "match": {
         "route_long_name": "Expo Line"
       },
-      "kind": "skytrain",
+      "kind": "track",
       "mode": "skytrain",
       "kinematics": {
         "length": 80,
@@ -20,7 +20,7 @@
       "match": {
         "route_long_name": "Millennium Line"
       },
-      "kind": "skytrain",
+      "kind": "track",
       "mode": "skytrain",
       "kinematics": {
         "length": 68,
@@ -33,7 +33,7 @@
       "match": {
         "route_long_name": "Canada Line"
       },
-      "kind": "skytrain",
+      "kind": "track",
       "mode": "skytrain",
       "kinematics": {
         "length": 41,

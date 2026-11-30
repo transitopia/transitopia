@@ -2,6 +2,7 @@
 // the place, the routes serving it, and its departures after the shown time from the timetable
 // shifted by the real-time corrections the vehicles use (packages/transit-core/DESIGN.md#departures).
 
+import { stationOfStop } from "@transitopia/transit-core/plan/stations.ts";
 import {
   addDays,
   serviceDayStart,
@@ -532,9 +533,9 @@ function departureRows(
     const stops = plan.patterns[d.pattern]!.stops;
     const stop = plan.stops[stops[stops.length - 1]!]!;
     const hub = hubs.find((h) => h.bays.includes(stop.id));
+    const station = stationOfStop(plan)(stop.id);
     const place: Place =
-      stop.parent && plan.stations.some((s) => s.id === stop.parent) ?
-        { kind: "station", feed: plan.feed, id: stop.parent }
+      station !== undefined ? { kind: "station", feed: plan.feed, id: station }
       : hub ? parentPlace(plan.feed, hub)
       : { kind: "stop", feed: plan.feed, id: stop.id };
     return isHere(place) ? undefined : (
@@ -658,9 +659,8 @@ export function stopCard(
 ): Place {
   const { plan } = pp;
   const feed = plan.feed;
-  const parent = pp.stopById.get(stopId)?.parent;
-  if (parent && plan.stations.some((s) => s.id === parent))
-    return { kind: "station", feed, id: parent };
+  const station = stationOfStop(plan)(stopId);
+  if (station !== undefined) return { kind: "station", feed, id: station };
   const hub = grouped && hubsOf(plan).find((h) => h.bays.includes(stopId));
   return hub ? parentPlace(feed, hub) : { kind: "stop", feed, id: stopId };
 }

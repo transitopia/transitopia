@@ -66,6 +66,7 @@ const kinematicsShape = {
   minCruiseFraction: share,
   dwell: nonNeg,
   length: pos,
+  carLength: pos.exactOptional(),
   width: pos,
   profile: z.enum(["trapezoid", "linear"]),
 };
@@ -105,6 +106,9 @@ const kinematics: z.ZodType<KinematicsConfig> = z
 
 // --- operations.json ---
 
+/** A time of day, "HH:MM", in seconds since the service day's start. */
+const secondOfDay = hhmm.transform((t) => minuteOfDay(t) * 60);
+
 const operations: z.ZodType<OperationsConfig> = z.strictObject({
   fleets: z.strictObject({ groups: z.array(z.array(z.string()).min(1)) }),
   turnback: z.strictObject({
@@ -124,6 +128,13 @@ const operations: z.ZodType<OperationsConfig> = z.strictObject({
     runIntoYardM: nonNeg,
     againstTrafficPenalty: nonNeg,
   }),
+  consists: z
+    .strictObject({
+      cars: z.number().int().positive(),
+      peakCars: z.number().int().positive(),
+      peaks: z.array(z.tuple([secondOfDay, secondOfDay])),
+    })
+    .exactOptional(),
 });
 
 // --- config/server/: server.json, recording.json ---
@@ -223,7 +234,7 @@ const cycling = z.strictObject({
 
 // --- config/feeds/<feed>/routes.json ---
 
-const routeKinds = ["skytrain", "shape", "bus"] as const satisfies RouteKind[];
+const routeKinds = ["track", "shape", "bus"] as const satisfies RouteKind[];
 const routeModes = [
   "skytrain",
   "light-rail",
@@ -676,7 +687,20 @@ const network = z.strictObject({
   signalling: z.enum(["moving-block"]),
   /** Where its track is fetched from OpenStreetMap (pipelines/fetch-osm.ts). */
   bbox: bounds,
-  /** The feeds whose track-level routes (routes.json → kind "skytrain") run on it. */
+  /** How its track is tagged in OpenStreetMap (pipelines/fetch-osm.ts, import-osm.ts). */
+  osm: z.strictObject({
+    /**
+     * Its kind of rail in OSM: the `railway=` of its track, the `route=` of its route relations, and
+     * the `<kind>=yes` on its stop positions and platforms.
+     */
+    railway: z.enum(["subway", "light_rail"]),
+    /**
+     * Its lines' OSM route relations: a route key (routes.json) → a regular expression the
+     * relation's name starts with, ignoring case. Track a line's relations list is coloured as it.
+     */
+    lines: z.record(z.string().min(1), namePattern),
+  }),
+  /** The feeds whose track-level routes (routes.json → kind "track") run on it. */
   feeds: z
     .array(slug)
     .min(1)

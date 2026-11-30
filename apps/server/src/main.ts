@@ -7,7 +7,7 @@
 
 import { serve } from "@hono/node-server";
 import { checkTimezoneData } from "@transitopia/transit-core/time.ts";
-import { VAR_DIR, railNetwork, readFeeds } from "@transitopia/data/paths.ts";
+import { VAR_DIR, railNetworks, readFeeds } from "@transitopia/data/paths.ts";
 import { createDb } from "@transitopia/db/connect.ts";
 import { migrate } from "@transitopia/db/migrate.ts";
 import { ensurePartitions } from "@transitopia/db/partitions.ts";
@@ -26,8 +26,8 @@ const log = (m: string) => console.log(`[server] ${m}`);
 
 // Every feed (config/feeds/*/feed.json), checked.
 const feeds = await readFeeds();
-// Track-level rail (config/networks/): its live dispatch, corrections and /admin support one network so far.
-const rail = await railNetwork();
+// Track-level rail (config/networks/): each network's live dispatch and corrections.
+const rail = await railNetworks();
 
 // Every local time (service days, recordings, dispatch dates) comes from the runtime's time zone
 // data, so refuse to start on an outdated copy rather than record and dispatch against wrong times.

@@ -34,7 +34,7 @@
     "snapshot:pull": "tsx pipelines/snapshot-pull.ts",
     "data": "tsx pipelines/data.ts",
     "data:gtfs": "tsx pipelines/fetch-gtfs.ts && tsx pipelines/build-schedule.ts && tsx pipelines/build-plan-tiles.ts && tsx pipelines/build-overview-tiles.ts",
-    "data:osm": "tsx pipelines/fetch-osm.ts && tsx pipelines/import-osm.ts",
+    "data:osm": "tsx pipelines/data-osm.ts",
     "data:roads": "tsx pipelines/fetch-osm-roads.ts",
     "data:cycling": "tsx pipelines/fetch-cycling-osm.ts && tsx pipelines/build-cycling.ts",
     "build:cycling": "tsx pipelines/build-cycling.ts",

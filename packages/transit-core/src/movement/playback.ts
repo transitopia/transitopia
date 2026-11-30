@@ -4,7 +4,7 @@
 
 import { timetableLabel } from "../plan/display.ts";
 import type { LonLat } from "../geo.ts";
-import type { PlanStop } from "../plan/types.ts";
+import type { PlanStop, RouteMode } from "../plan/types.ts";
 import type { Dir, TrackGraph, TrackPos } from "../infra/graph.ts";
 import type {
   PreparedPlan,
@@ -13,7 +13,8 @@ import type {
 } from "../schedule/engine.ts";
 import {
   distanceAt,
-  kinematicsFor,
+  trackKinematics,
+  withConsist,
   solveLeg,
   speedAt,
   type Kinematics,
@@ -112,6 +113,9 @@ export class TrainPlayback {
   private runs: PreparedRun[];
   private legCache = new Map<string, LegProfile>();
   private kin: (line: string) => Kinematics;
+  /** A line's mode, which its trains are drawn and named as (`skytrain`, `light-rail`). */
+  private modeOf = (line: string): RouteMode =>
+    this.pp.routes.get(line)?.mode ?? "skytrain";
   /** Per parked train (by index): the track it stands on, found once (null: none nearby). */
   private parkedTrack = new Map<number, TrackPos | null>();
   /** VehicleState.source of every estimated train. */
@@ -133,7 +137,7 @@ export class TrainPlayback {
     this.pp = pp;
     this.g = g;
     this.opts = opts;
-    this.kin = (line) => kinematicsFor(kin, "skytrain", line);
+    this.kin = trackKinematics(kin, pp.plan.routes);
     this.source = `${timetableLabel(pp.plan)} + run inference`;
     this.paths = file.paths.map((packed) => {
       const segs: string[] = [];
@@ -152,7 +156,7 @@ export class TrainPlayback {
     });
     this.runs = file.runs
       .map((run) => {
-        const k = kinematicsFor(kin, "skytrain", run.line);
+        const k = withConsist(this.kin(run.line), run.consist);
         const events: TimedEvent[] = run.events.map((e) => {
           if (e.k !== "trip") return { e, t0: e.t0, t1: e.t1 };
           const t = pp.tripIndex.get(e.trip);
@@ -255,7 +259,7 @@ export class TrainPlayback {
       id: `${serviceDate}:parked-${i}`,
       feed: this.pp.plan.feed,
       routeKey: p.line,
-      mode: "skytrain",
+      mode: this.modeOf(p.line),
       tripId: "",
       headsign: "Not in service · parked",
       lon: pt.lon,
@@ -560,7 +564,7 @@ export class TrainPlayback {
     const v: VehicleState = {
       ...base,
       routeKey: at.trip?.routeKey ?? r.run.line,
-      mode: "skytrain",
+      mode: this.modeOf(at.trip?.routeKey ?? r.run.line),
       tripId: at.trip?.id ?? "",
       headsign,
       lon: p.lon,

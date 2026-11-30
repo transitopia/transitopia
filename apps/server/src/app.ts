@@ -295,8 +295,11 @@ export function createApp(deps: AppDeps): Hono<Env> {
 
   app.get("/admin/api/corrections", async (c) => {
     return c.json({
+      networks: repo.nets.map(({ network, feed }) => ({ network, feed })),
       observationSets: await repo.observationSets(),
-      liveDispatch: service.dispatcher?.pointer() ?? {},
+      liveDispatch: Object.fromEntries(
+        [...service.dispatchers].map(([id, d]) => [id, d.pointer()]),
+      ),
     } satisfies CorrectionsResponse);
   });
 
@@ -305,14 +308,19 @@ export function createApp(deps: AppDeps): Hono<Env> {
     if (!ID.test(id)) return c.json({ error: "Bad id" }, 400);
     const body = await parseBody(c, observationSetPut);
     if (!body.ok) return body.response;
-    const { title, file } = body.value;
+    const { feed, title, file } = body.value;
+    if (!repo.nets.some((n) => n.feed === feed))
+      return c.json({ error: `No rail network runs feed ${feed}` }, 400);
     const problems = (file.observations ?? []).flatMap((o, i) =>
       observationProblems(o).map((p) => `#${i + 1}: ${p}`),
     );
     if (!Array.isArray(file.observations) || !file.observations.length)
       problems.push("no observations");
     if (problems.length) return c.json({ error: problems.join("; ") }, 400);
-    await repo.saveObservationSet(id, file, { title, by: c.get("user").login });
+    await repo.saveObservationSet(id, feed, file, {
+      title,
+      by: c.get("user").login,
+    });
     return c.json({ ok: true });
   });
 
@@ -322,10 +330,12 @@ export function createApp(deps: AppDeps): Hono<Env> {
     : c.notFound(),
   );
 
-  // The corrections in the file format, e.g. for a test fixture or the static build.
+  // The corrections in the file format, by feed, e.g. for a test fixture or the static build.
   app.get("/admin/api/export", async (c) => {
-    const observations: Record<string, ObservationFile> = {};
-    for (const s of await repo.observationSets()) observations[s.id] = s.body;
+    // Feed → set id → file.
+    const observations: Record<string, Record<string, ObservationFile>> = {};
+    for (const s of await repo.observationSets())
+      (observations[s.feed_id] ??= {})[s.id] = s.body;
     return c.json({ observations });
   });
 

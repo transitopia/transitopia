@@ -97,7 +97,7 @@ describe("selectRoutes", () => {
           {
             key: "expo",
             match: { route_long_name: "Expo Line" },
-            kind: "skytrain",
+            kind: "track",
             mode: "skytrain",
           },
           {
@@ -127,7 +127,7 @@ describe("selectRoutes", () => {
       "99",
       "25",
     ]);
-    expect(routes[0]).toMatchObject({ kind: "skytrain", mode: "skytrain" });
+    expect(routes[0]).toMatchObject({ kind: "track", mode: "skytrain" });
     expect(routes.find((r) => r.key === "99")).toMatchObject({
       label: "99 B-Line",
       brand: true,

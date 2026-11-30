@@ -1,8 +1,9 @@
-// Download SkyTrain track data from OpenStreetMap via Overpass (packages/transit-core/DESIGN.md#track-graph): every
-// railway=subway way (mainline, pockets, crossovers, yards) with node geometry, the railway=switch /
-// buffer_stop nodes on them, stop positions, and platforms. Saved with a date so imports are
-// reproducible: var/raw/osm/<network>/YYYY-MM-DD.json (and latest.json), for --network <id> (default:
-// the one rail network).
+// Download a rail network's track from OpenStreetMap via Overpass (packages/transit-core/DESIGN.md#track-graph):
+// every way of its kind of rail (network.json → osm.railway: railway=subway for the SkyTrain,
+// light_rail for the CTrain; mainline, pockets, crossovers, yards) with node geometry, the
+// railway=switch / buffer_stop nodes on them, stop positions, and platforms. Saved with a date so
+// imports are reproducible: var/raw/osm/<network>/YYYY-MM-DD.json (and latest.json), for each
+// --network <id> (default: every rail network).
 //
 // OSM data © OpenStreetMap contributors, ODbL.
 
@@ -11,31 +12,30 @@ import { join } from "node:path";
 import {
   RAW_DIR,
   log,
-  railNetwork,
+  railNetworksArg,
   readNetwork,
 } from "@transitopia/data/paths.ts";
+import type { NetworkInfo } from "@transitopia/transit-core/config.ts";
 
-// The rail network (--network <id>; default: the one there is), and its bbox in Overpass order
-// ([south, west, north, east]).
-const networkArg = process.argv.indexOf("--network");
-const NETWORK =
-  networkArg >= 0 ?
-    process.argv[networkArg + 1]!
-  : (await railNetwork()).network;
-const [west, south, east, north] = (await readNetwork(NETWORK)).bbox;
-const BBOX = [south, west, north, east].join(",");
 const ENDPOINTS = [
   "https://overpass-api.de/api/interpreter",
   "https://overpass.kumi.systems/api/interpreter",
 ];
 
-// Tracks: every railway=subway way, plus route-relation member ways tagged construction/disused
-// (existing track under works; see import-osm.ts).
-const QUERY = `[out:json][timeout:180];
-relation["route"="subway"](${BBOX})->.routes;
+/**
+ * Its track: every way of its kind of rail, plus route-relation member ways tagged
+ * construction/disused (existing track under works; see import-osm.ts).
+ */
+function query(net: NetworkInfo): string {
+  const [west, south, east, north] = net.bbox;
+  // Overpass's order: [south, west, north, east].
+  const bbox = [south, west, north, east].join(",");
+  const r = net.osm.railway;
+  return `[out:json][timeout:180];
+relation["route"="${r}"](${bbox})->.routes;
 way(r.routes)["railway"~"^(construction|disused)$"]->.works;
 (
-  way["railway"="subway"](${BBOX});
+  way["railway"="${r}"](${bbox});
   .works;
 )->.tracks;
 (
@@ -43,31 +43,32 @@ way(r.routes)["railway"~"^(construction|disused)$"]->.works;
   node(w.tracks);
 )->.trackAll;
 (
-  node["public_transport"="stop_position"]["subway"="yes"](${BBOX});
-  node["railway"="stop"]["subway"="yes"](${BBOX});
-  way["railway"="platform"](${BBOX})(around.tracks:30);
-  way["public_transport"="platform"]["subway"="yes"](${BBOX});
-  relation["route"="subway"](${BBOX});
+  node["public_transport"="stop_position"]["${r}"="yes"](${bbox});
+  node["railway"="stop"]["${r}"="yes"](${bbox});
+  way["railway"="platform"](${bbox})(around.tracks:30);
+  way["public_transport"="platform"]["${r}"="yes"](${bbox});
+  relation["route"="${r}"](${bbox});
 )->.extra;
 (.trackAll; .extra;);
 out body;
 >;
 out skel qt;`;
+}
 
-async function main() {
-  const dir = join(RAW_DIR, "osm", NETWORK);
+async function fetchNetwork(net: NetworkInfo) {
+  const dir = join(RAW_DIR, "osm", net.id);
   await mkdir(dir, { recursive: true });
   let lastErr: unknown;
   for (const url of ENDPOINTS) {
     try {
-      log(`Querying ${url}`);
+      log(`${net.id}: querying ${url}`);
       const res = await fetch(url, {
         method: "POST",
         headers: {
           "Content-Type": "application/x-www-form-urlencoded",
           "User-Agent": "Transitopia (+https://www.transitopia.org)",
         },
-        body: new URLSearchParams({ data: QUERY }),
+        body: new URLSearchParams({ data: query(net) }),
         signal: AbortSignal.timeout(240_000),
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -87,6 +88,11 @@ async function main() {
     }
   }
   throw lastErr;
+}
+
+async function main() {
+  const ids = new Set((await railNetworksArg()).map((n) => n.network));
+  for (const id of ids) await fetchNetwork(await readNetwork(id));
 }
 
 main().catch((e) => {

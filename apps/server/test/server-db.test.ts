@@ -40,6 +40,11 @@ const RAIL = {
   feed: "translink",
   timezone: "America/Vancouver",
 };
+const CTRAIN = {
+  network: "ctrain",
+  feed: "calgary-transit",
+  timezone: "America/Edmonton",
+};
 const RIDER: ObservationFile = {
   $comment: "Rider report",
   observations: [
@@ -280,13 +285,20 @@ describe.skipIf(!TEST_DATABASE_URL)("server with a database", () => {
   });
 
   it("applies observation sets once saved, and no longer once deleted", async () => {
-    const repo = new CorrectionsRepo(t.db, RAIL);
-    await repo.saveObservationSet("rider-1", RIDER);
-    expect((await repo.load()).observations).toEqual(RIDER.observations);
+    const repo = new CorrectionsRepo(t.db, [RAIL, CTRAIN]);
+    const skytrain = repo.forNetwork(RAIL);
+    await repo.saveObservationSet("rider-1", "translink", RIDER);
+    expect((await skytrain.load()).observations).toEqual(RIDER.observations);
+    // Each network applies only its own feed's.
+    expect((await repo.forNetwork(CTRAIN).load()).observations).toEqual([]);
+    await expect(
+      repo.saveObservationSet("rider-x", "hullo", RIDER),
+    ).rejects.toThrow(/No rail network/);
     const row = await repo.observationSet("rider-1");
     expect(row?.dates).toEqual(["2026-10-01"]);
+    expect(row?.feed_id).toBe("translink");
     expect(await repo.deleteObservationSet("rider-1")).toBe(true);
-    expect((await repo.load()).observations).toEqual([]);
+    expect((await skytrain.load()).observations).toEqual([]);
     expect(await repo.deleteObservationSet("rider-1")).toBe(false);
   });
 
@@ -305,7 +317,7 @@ describe.skipIf(!TEST_DATABASE_URL)("server with a database", () => {
       dispatch: false,
     });
     services.push(service);
-    const repo = new CorrectionsRepo(t.db, RAIL);
+    const repo = new CorrectionsRepo(t.db, [RAIL]);
     const app = createApp({
       service,
       auth: new Auth(t.db, env),
@@ -326,9 +338,9 @@ describe.skipIf(!TEST_DATABASE_URL)("server with a database", () => {
     const exportedSets = async () =>
       (
         (await (await call("/admin/api/export")).json()) as {
-          observations: Record<string, unknown>;
+          observations: Record<string, Record<string, unknown>>;
         }
-      ).observations;
+      ).observations.translink ?? {};
     expect((await call("/admin/api/corrections", {}, "wrong")).status).toBe(
       401,
     );
@@ -348,6 +360,7 @@ describe.skipIf(!TEST_DATABASE_URL)("server with a database", () => {
         await call("/admin/api/observations/rider-2", {
           method: "PUT",
           body: JSON.stringify({
+            feed: "translink",
             file: {
               observations: [{ ...RIDER.observations[0]!, stop: "" }],
             },
@@ -359,7 +372,15 @@ describe.skipIf(!TEST_DATABASE_URL)("server with a database", () => {
       (
         await call("/admin/api/observations/rider-2", {
           method: "PUT",
-          body: JSON.stringify({ file: RIDER }),
+          body: JSON.stringify({ feed: "hullo", file: RIDER }),
+        })
+      ).status,
+    ).toBe(400);
+    expect(
+      (
+        await call("/admin/api/observations/rider-2", {
+          method: "PUT",
+          body: JSON.stringify({ feed: "translink", file: RIDER }),
         })
       ).status,
     ).toBe(200);
@@ -367,7 +388,9 @@ describe.skipIf(!TEST_DATABASE_URL)("server with a database", () => {
     const list = correctionsResponse.parse(
       await (await call("/admin/api/corrections")).json(),
     );
+    expect(list.networks).toEqual([{ network: "skytrain", feed: "translink" }]);
     expect(list.observationSets.find((x) => x.id === "rider-2")).toMatchObject({
+      feed_id: "translink",
       title: "Rider report",
       created_by: "dev",
     });
@@ -390,7 +413,7 @@ describe.skipIf(!TEST_DATABASE_URL)("server with a database", () => {
     expect(Object.keys(await exportedSets())).toContain("rider-2");
     await call("/admin/api/observations/rider-2", {
       method: "PUT",
-      body: JSON.stringify({ title: "Edited", file: RIDER }),
+      body: JSON.stringify({ feed: "translink", title: "Edited", file: RIDER }),
     });
     expect((await repo.observationSet("rider-2"))?.title).toBe("Edited");
     const del = (id: string) =>

@@ -132,6 +132,8 @@ export type StatusResponse = z.infer<typeof statusResponse>;
 
 export const observationRow = z.object({
   id: z.string(),
+  /** The feed it's about, whose rail network's dispatcher applies it. */
+  feed_id: z.string(),
   title: z.string(),
   /** Service dates it touches (YYYY-MM-DD). */
   dates: z.array(z.string()),
@@ -142,14 +144,18 @@ export const observationRow = z.object({
 export type ObservationRow = z.infer<typeof observationRow>;
 
 export const correctionsResponse = z.object({
+  /** The rail networks observations can be about: each one's id and its feed. */
+  networks: z.array(z.object({ network: z.string(), feed: z.string() })),
   observationSets: z.array(observationRow),
-  /** Service date (YYYYMMDD) → the live dispatch version. */
-  liveDispatch: z.record(z.string(), z.string()),
+  /** Rail network → service date (YYYYMMDD) → the live dispatch version. */
+  liveDispatch: z.record(z.string(), z.record(z.string(), z.string())),
 });
 export type CorrectionsResponse = z.infer<typeof correctionsResponse>;
 
 /** PUT /admin/api/observations/:id. */
 export const observationSetPut = z.object({
+  /** The feed it's about: a rail network's (CorrectionsResponse.networks). */
+  feed: z.string(),
   title: z.string().optional(),
   file: observationFile,
 });

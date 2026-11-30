@@ -159,7 +159,7 @@ export function overviewLayers(
       id: "overview-routes",
       type: "line",
       "source-layer": OVERVIEW_LAYERS.routes,
-      filter: ["all", hasColor, ["!", kind("skytrain")], brandOn],
+      filter: ["all", hasColor, ["!", kind("track")], brandOn],
       paint: {
         "line-color": ["get", "color"],
         "line-width": widths(BRAND_WIDTHS),
@@ -170,7 +170,7 @@ export function overviewLayers(
       id: "overview-skytrain",
       type: "line",
       "source-layer": OVERVIEW_LAYERS.routes,
-      filter: ["all", kind("skytrain"), brandOn],
+      filter: ["all", kind("track"), brandOn],
       paint: {
         "line-color": ["get", "color"],
         "line-width": widths(SKYTRAIN_WIDTHS),

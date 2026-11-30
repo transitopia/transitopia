@@ -1,0 +1,17 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "kind": "crossover",
+        "lines": ["blue-line"],
+        "name": "69 Street crossover (guess: missing from OSM, OPEN-QUESTIONS #4)"
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [[-114.189, 51.0376953], [-114.1902, 51.0376033]]
+      }
+    }
+  ]
+}

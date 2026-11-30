@@ -115,7 +115,7 @@ import {
 } from "@transitopia/transit-core/plan/stations.ts";
 
 /** Shape simplification tolerance (m) by route kind: track-level lines keep more detail. */
-const SIMPLIFY_M: Record<RouteKind, number> = { skytrain: 1, shape: 3, bus: 4 };
+const SIMPLIFY_M: Record<RouteKind, number> = { track: 1, shape: 3, bus: 4 };
 /** Bus shape vertices on a stop that are bumps or spurs to the curb (removeStopSpurs), in metres. */
 const STOP_SPURS: StopSpurLimits = { curbM: 10, spurM: 20 };
 /** Warn when a stop projects further than this from its trip's shape. */
@@ -139,9 +139,10 @@ const STOP_OFFSET_WARN_M = 150;
  * say whether they're drawn in their own colour (`brand`, in place of `category`), and carry their
  * stops and weekday speeds. 20: weekday figures for the regular week in the feed's first 5 weeks
  * (schedule/frequency.ts → regularWeek), not its longest timetable period. 21: bays' letters from
- * OSM where the GTFS has none.
+ * OSM where the GTFS has none. 22: track-level routes are kind "track" (in place of "skytrain"),
+ * whatever their mode, and stations list their platforms without a parent station (`stops`).
  */
-const PLAN_FORMAT = 21;
+const PLAN_FORMAT = 22;
 
 const roadsFile = (feed: string) => join(feedPaths(feed).roads, "latest.json");
 
@@ -533,6 +534,10 @@ export async function buildPlan(
       lon: Number(row.stop_lon),
       lat: Number(row.stop_lat),
       routes: [...rs],
+      // A platform without a parent station is a station of its own until grouped below.
+      ...(row.parent_station || row.location_type === "1" ?
+        {}
+      : { stops: [id] }),
     });
   }
   // Merge same-named stations close together (e.g. standalone WCE stops beside the SkyTrain
@@ -541,10 +546,15 @@ export async function buildPlan(
     stations.sort(
       (a, b) => b.routes.length - a.routes.length || a.id.localeCompare(b.id),
     ),
-  ).map(([first, ...rest]) => ({
-    ...first!,
-    routes: [...new Set([first!, ...rest].flatMap((s) => s.routes))],
-  }));
+  ).map(([first, ...rest]) => {
+    const all = [first!, ...rest];
+    const platforms = all.flatMap((s) => s.stops ?? []);
+    return {
+      ...first!,
+      routes: [...new Set(all.flatMap((s) => s.routes))],
+      ...(platforms.length ? { stops: platforms } : {}),
+    };
+  });
   stations.length = 0;
   stations.push(...merged.sort((a, b) => a.name.localeCompare(b.name)));
 

@@ -22,7 +22,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
 import {
-  railNetwork,
+  railNetworks,
   VAR_DIR,
   PUBLIC_DIR,
   readFeeds,
@@ -55,7 +55,7 @@ const log = (m: string) => console.log(`[import] ${m}`);
 const { db, pool } = createDb(databaseUrl());
 await migrate(pool, log);
 await syncSources(db);
-const rail = await railNetwork();
+const rail = await railNetworks();
 const store = new Store(db);
 
 /** Our route key → GTFS route_id, from a feed's built plans (the newest version wins). */
@@ -281,23 +281,25 @@ for (const feed of (await readFeeds()).filter((f) => f.ais)) {
   log(`${feed.id} AIS: ${batches} batches`);
 }
 
-// Dispatch versions.
-const dispatchDir = join(varDir, "dispatch-history", rail.network);
+// Dispatch versions, each rail network's.
 let versions = 0;
-if (existsSync(dispatchDir))
+for (const net of rail) {
+  const dispatchDir = join(varDir, "dispatch-history", net.network);
+  if (!existsSync(dispatchDir)) continue;
   for (const date of (await readdir(dispatchDir)).filter(isServiceDate))
     for (const f of (await readdir(join(dispatchDir, date))).filter((f) =>
       f.endsWith(".json"),
     )) {
       const patch = await readJson<DispatchPatch>(join(dispatchDir, date, f));
       await store.recordDispatchVersion({
-        network: rail.network,
+        network: net.network,
         date,
         version: f.replace(/\.json$/, ""),
         inputs: patch.summary.inputs,
       });
       versions++;
     }
+}
 log(`dispatch versions: ${versions}`);
 
 const n = await new CorrectionsRepo(db, rail).importFiles();

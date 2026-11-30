@@ -63,32 +63,45 @@ export const observationDates = (f: ObservationFile): string[] =>
 type Stored<T> = T & { created_at: Date };
 export type ObservationSetRow = Stored<ObservationRow> & { feed_id: string };
 
-/** Corrections in the database, which the dispatcher applies. A rail network's: its feed's observations. */
-export class CorrectionsRepo implements Corrections {
+/**
+ * Corrections in the database, which the dispatchers apply: each rail network's are its feed's
+ * observations (`forNetwork`). Sets of feeds on no rail network are left alone.
+ */
+export class CorrectionsRepo {
   readonly db: Db;
-  readonly net: RailNetwork;
+  readonly nets: readonly RailNetwork[];
 
-  constructor(db: Db, net: RailNetwork) {
+  constructor(db: Db, nets: readonly RailNetwork[]) {
     this.db = db;
-    this.net = net;
+    this.nets = nets;
   }
 
-  async load(): Promise<CorrectionInputs> {
-    const sets = await this.observationSets();
-    // In id order, as files are read in name order: the same inputs give the same dispatch version.
-    sets.sort((a, b) =>
-      a.id < b.id ? -1
-      : a.id > b.id ? 1
-      : 0,
-    );
-    return { observations: sets.flatMap((s) => valid(s.body.observations)) };
+  /** What one network's dispatcher applies: its feed's observation sets. */
+  forNetwork(net: RailNetwork): Corrections {
+    return {
+      load: async () => {
+        const sets = await this.observationSets(net.feed);
+        // In id order, as files are read in name order: the same inputs give the same dispatch version.
+        sets.sort((a, b) =>
+          a.id < b.id ? -1
+          : a.id > b.id ? 1
+          : 0,
+        );
+        return {
+          observations: sets.flatMap((s) => valid(s.body.observations)),
+        };
+      },
+    };
   }
 
-  async observationSets(): Promise<ObservationSetRow[]> {
+  /** Every rail network's observation sets, or one feed's, newest first. */
+  async observationSets(feed?: string): Promise<ObservationSetRow[]> {
+    const feeds = feed === undefined ? this.nets.map((n) => n.feed) : [feed];
+    if (!feeds.length) return [];
     const rows = await this.db
       .selectFrom("observation_sets")
       .selectAll()
-      .where("feed_id", "=", this.net.feed)
+      .where("feed_id", "in", feeds)
       .orderBy("updated_at", "desc")
       .execute();
     return rows.map((r) => ({
@@ -101,19 +114,25 @@ export class CorrectionsRepo implements Corrections {
     return (await this.observationSets()).find((s) => s.id === id);
   }
 
-  /** Create or replace an observation set; it applies at the dispatcher's next check. */
+  /**
+   * Create or replace an observation set of a rail network's feed; it applies at the dispatcher's
+   * next check.
+   */
   async saveObservationSet(
     id: string,
+    feed: string,
     body: ObservationFile,
     opts: { title?: string | undefined; by?: string | undefined } = {},
   ): Promise<void> {
+    if (!this.nets.some((n) => n.feed === feed))
+      throw new Error(`No rail network runs feed ${feed}`);
     const now = new Date();
     const title = opts.title ?? body.$comment?.slice(0, 200) ?? id;
     await this.db
       .insertInto("observation_sets")
       .values({
         id,
-        feed_id: this.net.feed,
+        feed_id: feed,
         title,
         body: JSON.stringify(body),
         dates: observationDates(body),
@@ -121,6 +140,7 @@ export class CorrectionsRepo implements Corrections {
       })
       .onConflict((oc) =>
         oc.column("id").doUpdateSet({
+          feed_id: feed,
           title,
           body: JSON.stringify(body),
           dates: observationDates(body),
@@ -131,26 +151,30 @@ export class CorrectionsRepo implements Corrections {
   }
 
   async deleteObservationSet(id: string): Promise<boolean> {
+    const feeds = this.nets.map((n) => n.feed);
+    if (!feeds.length) return false;
     const r = await this.db
       .deleteFrom("observation_sets")
       .where("id", "=", id)
-      .where("feed_id", "=", this.net.feed)
+      .where("feed_id", "in", feeds)
       .executeTakeFirst();
     return Number(r.numDeletedRows) > 0;
   }
 
   /**
-   * Import correction files from a directory laid out like config/ (correctionPaths; default: the
-   * committed files). Idempotent: existing ids are left as they are.
+   * Import every rail network's correction files from a directory laid out like config/
+   * (correctionPaths; default: the committed files). Idempotent: existing ids are left as they are.
    */
   async importFiles(root?: string): Promise<{ observationSets: number }> {
-    const { observations: observationsDir } = correctionPaths(this.net, root);
     let observationSets = 0;
     const knownSets = new Set((await this.observationSets()).map((s) => s.id));
-    for (const { id, file } of await loadObservationFiles(observationsDir)) {
-      if (knownSets.has(id)) continue;
-      await this.saveObservationSet(id, file, { by: "import" });
-      observationSets++;
+    for (const net of this.nets) {
+      const { observations: dir } = correctionPaths(net, root);
+      for (const { id, file } of await loadObservationFiles(dir)) {
+        if (knownSets.has(id)) continue;
+        await this.saveObservationSet(id, net.feed, file, { by: "import" });
+        observationSets++;
+      }
     }
     return { observationSets };
   }
@@ -158,18 +182,22 @@ export class CorrectionsRepo implements Corrections {
   /**
    * Write the corrections as files under `root`, laid out like config/ (correctionPaths):
    * feeds/<feed>/observations/<id>.json (the format in config/feeds/translink/observations/README.md).
-   * The directory is replaced, so it holds exactly what's in the database.
+   * Each network's directory is replaced, so it holds exactly what's in the database.
    */
   async exportFiles(root: string): Promise<{ observationSets: number }> {
-    const { observations: obsDir } = correctionPaths(this.net, root);
-    await rm(obsDir, { recursive: true, force: true });
-    await mkdir(obsDir, { recursive: true });
-    const sets = await this.observationSets();
-    for (const s of sets)
-      await writeFile(
-        join(obsDir, `${s.id}.json`),
-        JSON.stringify(s.body, null, 2) + "\n",
-      );
-    return { observationSets: sets.length };
+    let n = 0;
+    for (const net of this.nets) {
+      const { observations: dir } = correctionPaths(net, root);
+      await rm(dir, { recursive: true, force: true });
+      await mkdir(dir, { recursive: true });
+      const sets = await this.observationSets(net.feed);
+      for (const s of sets)
+        await writeFile(
+          join(dir, `${s.id}.json`),
+          JSON.stringify(s.body, null, 2) + "\n",
+        );
+      n += sets.length;
+    }
+    return { observationSets: n };
   }
 }
