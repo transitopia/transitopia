@@ -14,6 +14,7 @@ import type {
 import type {
   ExpressionSpecification,
   GeoJSONSourceSpecification,
+  PropertyValueSpecification,
 } from "@maplibre/maplibre-gl-style-spec";
 import type {
   PlanRoute,
@@ -1351,9 +1352,14 @@ export function setSelectedPlace(
     GeoJSONSource | undefined;
   if (source) void source.setData(data);
   else map.addSource(SELECTED_PLACE_SOURCE, { type: "geojson", data });
-  if (map.getLayer(SELECTED_PLACE_LAYER))
+  const translate: PropertyValueSpecification<[number, number]> =
+    marker?.tickBearing === undefined ?
+      [0, 0]
+    : tickTipTranslate(marker.tickBearing);
+  if (map.getLayer(SELECTED_PLACE_LAYER)) {
     map.moveLayer(SELECTED_PLACE_LAYER, before);
-  else
+    map.setPaintProperty(SELECTED_PLACE_LAYER, "circle-translate", translate);
+  } else
     map.addLayer(
       {
         id: SELECTED_PLACE_LAYER,
@@ -1365,16 +1371,13 @@ export function setSelectedPlace(
           "circle-opacity": 0.28,
           "circle-stroke-color": "#0d98a6",
           "circle-stroke-width": 2,
+          "circle-translate": translate,
           "circle-translate-anchor": "map",
+          // The ring moves to a newly selected place at once: MapLibre would otherwise ease its
+          // shift (300 ms by default), sliding it from the tick's base to its tip.
+          "circle-translate-transition": { duration: 0, delay: 0 },
         },
       },
       before,
     );
-  map.setPaintProperty(
-    SELECTED_PLACE_LAYER,
-    "circle-translate",
-    marker?.tickBearing === undefined ?
-      [0, 0]
-    : tickTipTranslate(marker.tickBearing),
-  );
 }
