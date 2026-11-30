@@ -4,6 +4,10 @@
 
 import { stationOfStop } from "@transitopia/transit-core/plan/stations.ts";
 import {
+  busStopTicks,
+  type BusStopTick,
+} from "@transitopia/transit-core/plan/bus-stops.ts";
+import {
   addDays,
   serviceDayStart,
   type ServiceDate,
@@ -52,6 +56,7 @@ import {
 import { sharedPlace, type Place } from "./url.ts";
 import { feedKey, vehicleId } from "./keys.ts";
 import type { ServiceAlert } from "./alerts.ts";
+import type { SelectedMarker } from "./layers/static.ts";
 
 /** A route + destination leaving a station or stop, with its next departures. */
 export interface PlaceGroup {
@@ -288,6 +293,30 @@ export function placeLocation(
     : p.kind === "exchange" ? hubsOf(plan).find((h) => h.id === p.id)
     : pp.stopById.get(p.id);
   return at ? [at.lon, at.lat] : undefined;
+}
+
+const firstTicks = new WeakMap<ServicePlan, Map<string, BusStopTick>>();
+/**
+ * Where the map rings a place (setSelectedPlace): a bus stop with a tick at its first tick (the one
+ * its label is beside), else where it is (`placeLocation`).
+ */
+export function placeMarker(
+  pp: PreparedPlan,
+  p: Place,
+): SelectedMarker | undefined {
+  if (p.kind === "stop") {
+    let ticks = firstTicks.get(pp.plan);
+    if (!ticks) {
+      ticks = new Map();
+      for (const t of busStopTicks(pp.plan))
+        if (!ticks.has(t.stop)) ticks.set(t.stop, t);
+      firstTicks.set(pp.plan, ticks);
+    }
+    const tick = ticks.get(p.id);
+    if (tick) return { at: [tick.lon, tick.lat], tickBearing: tick.bearing };
+  }
+  const at = placeLocation(pp, p);
+  return at && { at };
 }
 
 /** A place's card at ctx.t, or undefined if the shown feed doesn't have it. */
