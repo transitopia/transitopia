@@ -3,6 +3,7 @@
 // (config/feeds/<feed>/feed.json → display: a regex whose first group is the short form), and the plan
 // carries that (ServicePlan.agency, feedLabel, tripIdPattern). Internally the full ids are kept.
 
+import { stationOfStop } from "./stations.ts";
 import { busStopLabel } from "./bus-stops.ts";
 import { baseName, isBay } from "./exchanges.ts";
 import { STOP_NO_PICKUP, type PlanPattern, type ServicePlan } from "./types.ts";
@@ -45,8 +46,9 @@ export function placeName(
   stopIndex: number,
 ): string {
   const stop = plan.stops[stopIndex]!;
+  const stationId = stationOfStop(plan)(stop.id);
   const station =
-    stop.parent && plan.stations.find((s) => s.id === stop.parent);
+    stationId !== undefined && plan.stations.find((s) => s.id === stationId);
   const name =
     station ? station.name
     : isBay(stop.name) ? baseName(stop.name)

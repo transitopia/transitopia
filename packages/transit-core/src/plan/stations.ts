@@ -4,7 +4,7 @@
 // proposes the same groups.
 
 import { distM } from "../geo.ts";
-import type { ServicePlan } from "./types.ts";
+import type { PlanStation, ServicePlan } from "./types.ts";
 
 /** Same-named stations closer than this are one station (m). */
 export const STATION_MERGE_M = 400;
@@ -69,4 +69,29 @@ export function stationKeys(
     const s = plan.stops[si]!;
     return s.parent ?? grouped.get(s.id) ?? s.name.replace(/\s*@.*$/, "");
   };
+}
+
+const stationCache = new WeakMap<readonly PlanStation[], Map<string, string>>();
+
+/**
+ * The plan station a stop is a platform of, by stop id, if any: its GTFS parent when that's a plan
+ * station, else the station that lists it (PlanStation.stops: platforms without a parent, such as
+ * Calgary's NB and SB platforms). A merged station's id is one of its platforms', so a platform
+ * can be its own station.
+ */
+export function stationOfStop(
+  plan: Pick<ServicePlan, "stops" | "stations">,
+): (stopId: string) => string | undefined {
+  let byStop = stationCache.get(plan.stations);
+  if (!byStop) {
+    byStop = new Map();
+    const ids = new Set(plan.stations.map((s) => s.id));
+    for (const s of plan.stops)
+      if (s.parent && ids.has(s.parent)) byStop.set(s.id, s.parent);
+    for (const st of plan.stations)
+      for (const id of st.stops ?? []) byStop.set(id, st.id);
+    stationCache.set(plan.stations, byStop);
+  }
+  const m = byStop;
+  return (id) => m.get(id);
 }

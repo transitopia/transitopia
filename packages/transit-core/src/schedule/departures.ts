@@ -3,6 +3,7 @@
 // rail, modelled dwell), shifted where real-time corrections know a trip's delay, grouped by route
 // and destination, with how often each group runs and the stretches groups share.
 
+import { stationOfStop } from "../plan/stations.ts";
 import { STOP_NO_PICKUP, type ServicePlan } from "../plan/types.ts";
 import { placeName as stopName } from "../plan/display.ts";
 import { bayNumber } from "../plan/exchanges.ts";
@@ -39,14 +40,19 @@ export interface Departure {
   cancelled: boolean;
 }
 
-/** The plan's stops for a station (its platforms, and any bus bays given) or a single stop. */
+/**
+ * The plan's stops for a station (its platforms: by GTFS parent, or listed on it where they have
+ * none; and any bus bays given) or a single stop.
+ */
 export function stopsOf(
   plan: ServicePlan,
   id: string,
   bays: readonly string[] = [],
 ): Set<string> {
   const out = new Set<string>([id, ...bays]);
-  for (const s of plan.stops) if (s.parent === id) out.add(s.id);
+  const stationOf = stationOfStop(plan);
+  for (const s of plan.stops)
+    if (s.parent === id || stationOf(s.id) === id) out.add(s.id);
   return out;
 }
 

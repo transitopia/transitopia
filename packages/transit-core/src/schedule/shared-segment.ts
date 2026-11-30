@@ -3,6 +3,7 @@
 // shown and counted like a route of its own. Named by where it starts and ends alone, so a link to
 // it holds on any date.
 
+import { stationOfStop } from "../plan/stations.ts";
 import type { LonLat } from "../geo.ts";
 import { cumulativeLengths, projectOnto, sliceLine } from "../geo.ts";
 import { MIN_OVERLAP_M } from "../plan/paths.ts";
@@ -29,10 +30,16 @@ const HOUR = 3600;
  */
 export type PlaceOf = (id: string) => string;
 
-/** Places as the plan alone has them: platforms are their station's (GTFS parents). */
-export function stationsOnly(plan: Pick<ServicePlan, "stops">): PlaceOf {
-  const parent = new Map(plan.stops.map((s) => [s.id, s.parent ?? s.id]));
-  return (id) => parent.get(id) ?? id;
+/**
+ * Places as the plan alone has them: platforms are their station's (GTFS parents, or the station
+ * that lists them where they have none: stationOfStop).
+ */
+export function stationsOnly(
+  plan: Pick<ServicePlan, "stops" | "stations">,
+): PlaceOf {
+  const parent = new Map(plan.stops.map((s) => [s.id, s.parent]));
+  const stationOf = stationOfStop(plan);
+  return (id) => parent.get(id) ?? stationOf(id) ?? id;
 }
 
 /**
@@ -40,7 +47,7 @@ export function stationsOnly(plan: Pick<ServicePlan, "stops">): PlaceOf {
  * its hub's id, which only ever compares within one set of hubs); by default the plan's own hubs.
  */
 export function stationsAndHubs(
-  plan: Pick<ServicePlan, "stops" | "hubs">,
+  plan: Pick<ServicePlan, "stops" | "stations" | "hubs">,
   hubs: readonly Pick<PlanHub, "id" | "bays" | "station">[] = plan.hubs,
 ): PlaceOf {
   const base = stationsOnly(plan);

@@ -44,6 +44,7 @@ const trips = (
 // starts there then: together they run every 20 minutes, though their starts are 10 apart.
 const plan = {
   routes: [],
+  stations: [],
   feedStart: serviceDate("20261001"),
   feedEnd: serviceDate("20261031"),
   stops: [0, 1, 2, 3, 4, 5].map((i) => ({ id: `s${i}`, name: `S${i}` })),
