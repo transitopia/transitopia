@@ -51,8 +51,9 @@ export interface PlanRoute {
    */
   dataset?: string | undefined;
   /**
-   * How often it runs on regular weekdays (schedule/frequency.ts → `weekdayWait`): the median of
-   * each daytime hour's worst wait in its better direction that hour, in minutes. Set when the plan is
+   * How often it runs on regular weekdays (schedule/frequency.ts → `weekdayWait`): in minutes, the
+   * gap N such that a bus comes at least every N minutes (in the better direction at the time) for
+   * two thirds of 06:00 to 21:00. Set when the plan is
    * published; absent when it doesn't run in those hours.
    */
   weekdayWait?: number | undefined;
