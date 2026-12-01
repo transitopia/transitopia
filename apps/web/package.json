@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@tanstack/react-query": "^5.108.0",
+    "@tanstack/react-query": "^5.108.4",
     "@transitopia/config": "*",
     "@transitopia/cycling-core": "*",
     "@transitopia/map-style": "*",
@@ -26,7 +26,7 @@
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
-    "@types/react": "^19",
+    "@types/react": "^19.3.3",
     "@types/react-dom": "^19",
     "@vitejs/plugin-react": "^6.3.0",
     "sirv": "^3.0.2",
