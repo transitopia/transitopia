@@ -110,7 +110,14 @@ export class CorridorFrequency {
    */
   constructor(plan: ServicePlan) {
     this.plan = plan;
-    this.servicesOn = indexCalendar(plan.calendar);
+    // Each date's services once: every combo's departures look up the same few dates.
+    const index = indexCalendar(plan.calendar);
+    const byDate = new Map<ServiceDate, string[]>();
+    this.servicesOn = (date) => {
+      let services = byDate.get(date);
+      if (!services) byDate.set(date, (services = [...index(date)]));
+      return services;
+    };
     this.starts = patternStarts(plan);
     const table = plan.frequency;
     if (table) {
@@ -500,7 +507,6 @@ export class CorridorFrequency {
         route,
         (days && stored.get(route)) || figure([routeWaitsOf(route)]),
       );
-    const everyone = shown.every(Boolean);
     const best = new Float32Array(this.combos.length);
     const trips = this.combos.map((c, i) => {
       // Its options by key (a route's both directions are one), for the weekday figures
@@ -519,7 +525,13 @@ export class CorridorFrequency {
         if (here) options.set(key, () => waitsOf(key, sources));
         return here;
       });
-      if (days && everyone && c.weekday !== undefined) {
+      // With all its routes shown, a combo's figure is the plan's (worked out with every route
+      // shown): hiding a route works out only the combos it's in.
+      if (
+        days
+        && c.weekday !== undefined
+        && c.units.every((u) => shown[u.routeDir])
+      ) {
         best[i] = c.weekday;
         return n;
       }
