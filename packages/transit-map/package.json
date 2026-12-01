@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@maplibre/maplibre-gl-style-spec": "^26.5.1",
+    "@maplibre/maplibre-gl-style-spec": "^26.9.0",
     "@transitopia/map-style": "*",
     "@transitopia/shared": "*",
     "@transitopia/transit-core": "*",
