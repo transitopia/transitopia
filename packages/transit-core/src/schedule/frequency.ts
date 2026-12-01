@@ -27,11 +27,21 @@ export type FrequencyWindow = "now" | "day";
 export const DAY_WINDOW = { fromH: 6, toH: 21 } as const;
 
 /**
- * In the weekday figure an hour without service counts as this wait (s), and no hour counts as worse
- * (`worstWait` is at most its window): no bus that hour is at least as bad as hourly service, and a
- * route without Sunday service drops a band rather than to nothing. A presentation choice.
+ * In the weekday figure no gap counts as longer than this (s), and time without service (before the
+ * first bus, after the last) counts as a gap this long: no bus for an hour is at least as bad as
+ * hourly service, and a route without Sunday service drops a band rather than to nothing. A
+ * presentation choice.
  */
-export const NO_SERVICE_WAIT_S = HOUR;
+export const NO_SERVICE_GAP_S = HOUR;
+
+/**
+ * The weekday figure is the gap (`minuteGaps`) buses keep to for this share of DAY_WINDOW: "a bus at
+ * least every N minutes, two thirds of the time". Most of the day has to be good, so a route
+ * frequent only at peak isn't (it's the gap at most times, not the gap at most counted departures,
+ * which peaks would outnumber), while the odd long gap in frequent service (bunching, a short
+ * turn) doesn't set it. A presentation choice (packages/transit-core/DESIGN.md#frequency).
+ */
+export const WEEKDAY_SHARE = 2 / 3;
 
 /** How often something runs in a window. */
 export interface Frequency {
@@ -240,93 +250,171 @@ export function regularWeekdays(
 }
 
 /**
- * Each hour of DAY_WINDOW on each of `days`, in order: the worst wait there (s, at most
- * NO_SERVICE_WAIT_S, which an hour without service counts as). Undefined when nothing runs in any
- * of those hours.
+ * The days a weekday figure is measured on, each kind once: days of `regularWeekdays` with the
+ * same services, and the same the day before (its trips can run after midnight), have the same
+ * departures, so Monday to Friday are usually two kinds (Monday, after Sunday, and the rest), and
+ * each counts as many times as it occurs.
  */
-export function hourlyWaits(
+export interface WeekdaySample {
+  dates: ServiceDate[];
+  weights: number[];
+}
+
+export function weekdaySample(
   servicesOn: ServicesOn,
   days: readonly ServiceDate[],
-  sources: readonly Starts[],
-): Float64Array | undefined {
-  const from = DAY_WINDOW.fromH * HOUR;
-  const to = DAY_WINDOW.toH * HOUR;
-  const out = new Float64Array(
-    days.length * (DAY_WINDOW.toH - DAY_WINDOW.fromH),
-  );
-  let k = 0;
-  let any = false;
+): WeekdaySample {
+  const key = (d: ServiceDate) => [...servicesOn(d)].sort().join(",");
+  const byKey = new Map<string, number>();
+  const sample: WeekdaySample = { dates: [], weights: [] };
   for (const date of days) {
-    const times = departuresAround(servicesOn, sources, date, from, to);
-    for (let h = from; h < to; h += HOUR) {
-      const w = worstWait(times, h, h + HOUR);
-      if (w !== undefined) any = true;
-      out[k++] = w ?? NO_SERVICE_WAIT_S;
+    const k = `${key(addDays(date, -1))}|${key(date)}`;
+    const i = byKey.get(k);
+    if (i !== undefined) sample.weights[i]!++;
+    else {
+      byKey.set(k, sample.dates.length);
+      sample.dates.push(date);
+      sample.weights.push(1);
     }
   }
+  return sample;
+}
+
+/** Minutes in DAY_WINDOW. */
+const WINDOW_MINUTES = ((DAY_WINDOW.toH - DAY_WINDOW.fromH) * HOUR) / 60;
+
+/**
+ * Each minute of DAY_WINDOW on each date of `sample`, in order: the gap between the departures
+ * either side of it, in whole seconds, at most NO_SERVICE_GAP_S, which a minute with none within
+ * that much either side (before the first, after the last) counts as. Undefined when nothing runs
+ * in those hours.
+ */
+export function minuteGaps(
+  servicesOn: ServicesOn,
+  sample: WeekdaySample,
+  sources: readonly Starts[],
+): Uint16Array | undefined {
+  const from = DAY_WINDOW.fromH * HOUR;
+  const to = DAY_WINDOW.toH * HOUR;
+  const out = new Uint16Array(sample.dates.length * WINDOW_MINUTES);
+  let any = false;
+  sample.dates.forEach((date, d) => {
+    // From a longest gap before the window, for the gap its first minutes are in.
+    const times = departuresAround(
+      servicesOn,
+      sources,
+      date,
+      from - NO_SERVICE_GAP_S,
+      to,
+    );
+    if (times.some((t) => t >= from && t < to)) any = true;
+    let next = 0;
+    for (let k = 0; k < WINDOW_MINUTES; k++) {
+      // The middle of the minute, so a departure on the minute starts the next gap.
+      const at = from + k * 60 + 30;
+      while (next < times.length && times[next]! <= at) next++;
+      out[d * WINDOW_MINUTES + k] =
+        next === 0 || next === times.length ?
+          NO_SERVICE_GAP_S
+        : Math.min(
+            Math.round(times[next]! - times[next - 1]!),
+            NO_SERVICE_GAP_S,
+          );
+    }
+  });
   return any ? out : undefined;
 }
 
-/** Hour by hour, the best (shortest) of several `hourlyWaits`; undefined when none has service. */
-export function bestHourly(
-  options: Iterable<Float64Array | undefined>,
-): Float64Array | undefined {
-  let out: Float64Array | undefined;
-  for (const a of options) {
-    if (!a) continue;
-    if (!out) out = a.slice();
-    else for (let i = 0; i < a.length; i++) out[i] = Math.min(out[i]!, a[i]!);
-  }
+/** Minute by minute, the shortest of several `minuteGaps`; undefined when none has service. */
+export function bestGaps(
+  options: readonly Uint16Array[],
+): Uint16Array | undefined {
+  const [first, ...rest] = options;
+  if (!first) return undefined;
+  const out = first.slice();
+  for (const g of rest)
+    for (let k = 0; k < out.length; k++) if (g[k]! < out[k]!) out[k] = g[k]!;
   return out;
 }
 
 /**
- * The weekday figure (minutes) from `hourlyWaits`: their median, so a few bad hours (an evening
- * drop) don't set it, though most hours being bad does.
+ * `weekdayFigure`'s working arrays, reused: it's called for thousands of corridor combos at once.
+ * Each minute's best gap, and the time (minutes, by the days' weights) at each gap (s).
  */
-export function weekdayFigure(
-  hourly: Float64Array | undefined,
-): number | undefined {
-  if (!hourly?.length) return undefined;
-  const a = hourly.slice().sort();
-  const mid = a.length >> 1;
-  return (a.length % 2 ? a[mid]! : (a[mid - 1]! + a[mid]!) / 2) / 60;
-}
+let bestGap = new Uint16Array(0);
+const timeAtGap = new Float64Array(NO_SERVICE_GAP_S + 1);
 
 /**
  * The weekday figure (minutes) of the best of several options (a route's directions, or the routes
- * and shared stretches along a corridor): each hour of DAY_WINDOW on each of `days`, the shortest
- * of their worst waits (`bestHourly`), and the median of those (`weekdayFigure`). Undefined when
- * nothing runs in any of those hours.
+ * and shared stretches along a corridor), each its `minuteGaps` over `sample`: each minute, the
+ * shortest gap of any of them; the figure is the shortest gap N such that buses come at least every
+ * N minutes for WEEKDAY_SHARE of that time. Undefined when none runs in those hours.
  */
+export function weekdayFigure(
+  sample: WeekdaySample,
+  options: readonly (Uint16Array | undefined)[],
+): number | undefined {
+  const n = sample.dates.length * WINDOW_MINUTES;
+  if (bestGap.length < n) bestGap = new Uint16Array(n);
+  let first: Uint16Array | undefined;
+  for (const g of options) {
+    if (!g) continue;
+    if (!first) {
+      first = g;
+      bestGap.set(g);
+    } else
+      for (let k = 0; k < n; k++) if (g[k]! < bestGap[k]!) bestGap[k] = g[k]!;
+  }
+  if (!first) return undefined;
+  timeAtGap.fill(0);
+  let total = 0;
+  for (let d = 0; d < sample.dates.length; d++) {
+    const weight = sample.weights[d]!;
+    for (let k = d * WINDOW_MINUTES; k < (d + 1) * WINDOW_MINUTES; k++)
+      timeAtGap[bestGap[k]!]! += weight;
+    total += weight * WINDOW_MINUTES;
+  }
+  // The first gap at which WEEKDAY_SHARE of the time is covered (less a rounding error, so two
+  // thirds of 900 minutes is 600, not 601).
+  const need = total * WEEKDAY_SHARE - 1e-9;
+  let covered = 0;
+  for (let gap = 0; gap < NO_SERVICE_GAP_S; gap++) {
+    covered += timeAtGap[gap]!;
+    if (covered >= need) return gap / 60;
+  }
+  return NO_SERVICE_GAP_S / 60;
+}
+
+/** The weekday figure (`weekdayFigure`) of the best of several options, each by its sources. */
 export function weekdayWait(
   servicesOn: ServicesOn,
   days: readonly ServiceDate[],
   options: readonly (readonly Starts[])[],
 ): number | undefined {
+  const sample = weekdaySample(servicesOn, days);
   return weekdayFigure(
-    bestHourly(
-      options.map((sources) => hourlyWaits(servicesOn, days, sources)),
-    ),
+    sample,
+    options.map((sources) => minuteGaps(servicesOn, sample, sources)),
   );
 }
 
-/** How many departures of `sources` are in DAY_WINDOW over `days`. */
+/** How many departures of `sources` are in DAY_WINDOW over the days `sample` stands for. */
 export function weekdayCount(
   servicesOn: ServicesOn,
-  days: readonly ServiceDate[],
+  sample: WeekdaySample,
   sources: readonly Starts[],
 ): number {
-  return days.reduce(
-    (n, date) =>
+  return sample.dates.reduce(
+    (n, date, d) =>
       n
-      + countIn(
-        servicesOn,
-        sources,
-        date,
-        DAY_WINDOW.fromH * HOUR,
-        DAY_WINDOW.toH * HOUR,
-      ),
+      + sample.weights[d]!
+        * countIn(
+          servicesOn,
+          sources,
+          date,
+          DAY_WINDOW.fromH * HOUR,
+          DAY_WINDOW.toH * HOUR,
+        ),
     0,
   );
 }
@@ -427,7 +515,7 @@ export function hourlyFrequency(
   );
 }
 
-/** A route's weekday figure: its directions' (`weekdayWait`), the better one each hour. */
+/** A route's weekday figure: its directions' (`weekdayWait`), the better one at each minute. */
 export function routeWeekdayWait(
   servicesOn: ServicesOn,
   days: readonly ServiceDate[],

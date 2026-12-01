@@ -20,6 +20,7 @@ import { ProvenanceSwatch } from "./Swatches.tsx";
 import {
   FREQUENCY_BANDS,
   NO_SERVICE,
+  bandEvery,
   bandWait,
 } from "@transitopia/shared/frequency.ts";
 import { STOP_SPACING_TIERS } from "@transitopia/shared/stop-spacing.ts";
@@ -47,7 +48,7 @@ const GROUPS: {
   {
     id: "frequent",
     title: "Frequent Bus",
-    description: `Wait up to ${FREQUENT_MAX} min, weekdays`,
+    description: `Every ${FREQUENT_MAX} min or better, weekdays`,
   },
   {
     id: "fast",
@@ -62,7 +63,8 @@ const BAND_HEIGHTS = ["h-[5px]", "h-[4px]", "h-[2px]", "h-[1.5px]"];
 
 /**
  * The bus frequency window, above its key: the hour the corridors count ("16:30–17:30", in steps
- * of a few minutes), or "Typical weekday, 06:00–21:00".
+ * of a few minutes), or "Weekdays 06:00–21:00, two thirds of the time" (the weekday figure:
+ * packages/transit-core/DESIGN.md#frequency).
  */
 function windowText(snap: TransitSnapshot): string {
   if (snap.busFrequency === "now") {
@@ -70,7 +72,7 @@ function windowText(snap: TransitSnapshot): string {
     return `Next hour ${clockMinutes(from, snap.timezone)}–${clockMinutes(to, snap.timezone)}:`;
   }
   const hh = (h: number) => `${String(h % 24).padStart(2, "0")}:00`;
-  return `Typical weekday, ${hh(DAY_WINDOW.fromH)}–${hh(DAY_WINDOW.toH)} (median):`;
+  return `Weekdays ${hh(DAY_WINDOW.fromH)}–${hh(DAY_WINDOW.toH)}, two thirds of the time:`;
 }
 
 /** A few of the group's route colours as the map draws them, as line samples (thinner for buses). */
@@ -291,7 +293,7 @@ export const TransitLayers: React.FC<{
                   <strong className="font-bold text-gray-900 dark:text-gray-100">
                     {b.name}
                   </strong>{" "}
-                  · {bandWait(i)}
+                  · {snap.busFrequency === "day" ? bandEvery(i) : bandWait(i)}
                 </dd>
               </React.Fragment>
             ))}
