@@ -69,6 +69,7 @@ import {
   fetchTripUpdates,
   NetworkError,
   tripFeedSummary,
+  UndecodableError,
   type TripDelays,
   type TripFeedSummary,
   type Upstream,
@@ -147,8 +148,8 @@ export class FeedPoller {
     tripUpdates: 0,
     alerts: 0,
   };
-  /** Quick retries since the last poll that got a response (config/server/server.json → pollRetry). */
-  private networkRetries: Record<PollFeed, number> = {
+  /** Quick retries since the last poll that succeeded (config/server/server.json → pollRetry). */
+  private quickRetries: Record<PollFeed, number> = {
     positions: 0,
     tripUpdates: 0,
     alerts: 0,
@@ -333,7 +334,7 @@ export class FeedPoller {
       try {
         const bytes = await fn();
         this.consecutiveErrors[endpoint] = 0;
-        this.networkRetries[endpoint] = 0;
+        this.quickRetries[endpoint] = 0;
         this.endpoints[endpoint] = { lastOkAt: now };
         record({
           ts: now,
@@ -347,17 +348,21 @@ export class FeedPoller {
           lastError: error,
         };
         record({ ts: now, error });
-        // A connection that failed is usually fine a few seconds later; anything else, or one that
-        // keeps failing, backs off.
+        // A connection that failed is usually fine a few seconds later, and a file cut short whole in
+        // its next version; anything else, or one that keeps failing, backs off.
         const retry = serverConfig.pollRetry;
+        const soonS =
+          e instanceof NetworkError ? retry.networkErrorS
+          : e instanceof UndecodableError ? retry.undecodableS
+          : undefined;
         if (
-          e instanceof NetworkError
-          && this.networkRetries[endpoint] < retry.networkErrors
+          soonS !== undefined
+          && this.quickRetries[endpoint] < retry.retries
         ) {
-          this.networkRetries[endpoint]++;
-          delay = retry.networkErrorS * 1000;
+          this.quickRetries[endpoint]++;
+          delay = soonS * 1000;
         } else {
-          this.networkRetries[endpoint] = 0;
+          this.quickRetries[endpoint] = 0;
           const n = ++this.consecutiveErrors[endpoint];
           delay = Math.min(
             Math.max(300_000, delay),
@@ -472,7 +477,7 @@ export class FeedPoller {
   private async pollAlerts(): Promise<void> {
     const decoded = await fetchAlerts(
       this.upstream,
-      AbortSignal.timeout(15_000),
+      AbortSignal.timeout(serverConfig.fetchTimeoutS * 1000),
     );
     await this.opts.store?.recordAlerts(this.feed.id, decoded);
     // Bus route alerts (e.g. detours) and train line alerts, kept per day for playback.
@@ -498,7 +503,10 @@ export class FeedPoller {
 
   private async pollTripUpdates(): Promise<number> {
     const { delays, times, changes, trips, headerTs, bytes } =
-      await fetchTripUpdates(this.upstream, AbortSignal.timeout(15_000));
+      await fetchTripUpdates(
+        this.upstream,
+        AbortSignal.timeout(serverConfig.fetchTimeoutS * 1000),
+      );
     if (times.size)
       delaysFromTimes(
         delays,
@@ -563,11 +571,13 @@ export class FeedPoller {
     const fetchedAt = Date.now();
     const decoded = await fetchPositions(
       this.upstream,
-      AbortSignal.timeout(15_000),
+      AbortSignal.timeout(serverConfig.fetchTimeoutS * 1000),
     );
     const vehicles: RtVehicle[] = [];
     let onTrips = 0;
     let withDelay = 0;
+    /** Buses on a trip that the trip updates list, delay or not (for the log when coverage drops). */
+    let inDelays = 0;
     const busTrips = new Map<string, string | undefined>();
     if (decoded.positions.some((p) => p.tripId && !p.routeId))
       await this.loadTripRoutes();
@@ -600,6 +610,7 @@ export class FeedPoller {
         busTrips.set(p.tripId, routeId);
         onTrips++;
         if (delay !== undefined) withDelay++;
+        if (this.delays.has(p.tripId)) inDelays++;
       }
       vehicles.push(v);
     }
@@ -619,6 +630,16 @@ export class FeedPoller {
       this.delayCoverage !== null
       && onTrips >= minBuses
       && this.delayCoverage < minCoverage;
+    // Logged as it drops and recovers, with what tells the causes apart: trips missing from the trip
+    // updates, or listed without a delay (predicted times that couldn't be matched to the timetable).
+    if (low !== (this.lowCoverageSince !== undefined)) {
+      const okAt = this.endpoints.tripUpdates.lastOkAt;
+      this.log(
+        low ?
+          `delay coverage low: ${withDelay} of ${onTrips} buses on trips have a delay; ${inDelays} of their trips are in the last trip updates (${this.delays.size} trips, ${okAt === undefined ? "no successful poll" : `polled ${Math.round((fetchedAt - okAt) / 1000)} s ago`})`
+        : `delay coverage back: ${withDelay} of ${onTrips} buses on trips have a delay`,
+      );
+    }
     this.lowCoverageSince =
       low ? (this.lowCoverageSince ?? fetchedAt) : undefined;
     if (this.opts.record) await this.recorder.record(all);

@@ -8,6 +8,7 @@ import {
   type FeedRealtime,
 } from "@transitopia/transit-core/config.ts";
 import {
+  addDays,
   isServiceDate,
   serviceDayStart,
   type ServiceDate,
@@ -215,6 +216,13 @@ export async function fetchAlerts(
 export class NetworkError extends Error {}
 
 /**
+ * A response that isn't a whole GTFS-RT message: Calgary's files are sometimes cut short at a 4 KiB
+ * boundary, with a Content-Length to match (config/feeds/calgary-transit/README.md#real-time). The
+ * next version of the file is usually whole, so this is retried soon too.
+ */
+export class UndecodableError extends Error {}
+
+/**
  * Rethrows a failure of `fetch` or of reading its body as a NetworkError naming its cause (undici says
  * only "fetch failed", with the reason in `cause`), unless our own signal ended it.
  */
@@ -249,7 +257,14 @@ async function fetchFeed(
       .catch((e: unknown) => networkError(e, what, signal)),
   );
   const { FeedMessage } = GtfsRealtimeBindings.transit_realtime;
-  const msg = FeedMessage.decode(buf);
+  let msg;
+  try {
+    msg = FeedMessage.decode(buf);
+  } catch (e) {
+    throw new UndecodableError(
+      `${what}: ${buf.byteLength} bytes that don't decode (${e instanceof Error ? e.message : String(e)})`,
+    );
+  }
   const feed = FeedMessage.toObject(msg, {
     longs: Number,
     enums: Number,
@@ -350,6 +365,9 @@ export async function fetchTripUpdates(
  * the trip's start_date where it's sent; otherwise whichever date in `schedule` running the trip
  * puts it closest to its timetable (a trip_id usually runs every day, and after midnight yesterday's
  * trips are still out). Trips not in `schedule` are left as they are.
+ *
+ * Times stamped on the wrong day are counted from that day: Calgary's evening predictions are a day
+ * ahead (config/feeds/calgary-transit/README.md#real-time), and no bus is half a day early or late.
  */
 export function delaysFromTimes(
   delays: TripDelays,
@@ -374,13 +392,24 @@ export function delaysFromTimes(
     for (const date of dates) {
       const st = schedule.get(date)?.get(tripId);
       if (!st) continue;
-      const start = startOf(date);
-      const out: [number, number][] = [];
+      const pairs: [seq: number, at: number, scheduled: number][] = [];
       for (const [seq, at] of t.bySeq) {
         const i = indexOfSeq(st.seq, seq);
-        if (i >= 0) out.push([seq, Math.round(at - start - st.s[i]!)]);
+        if (i >= 0) pairs.push([seq, at, st.s[i]!]);
       }
-      if (!out.length) continue;
+      if (!pairs.length) continue;
+      // The day the times were stamped on: the trip's, unless the stop nearest its timetable is
+      // more than half a day off.
+      let start = startOf(date);
+      const nearest = pairs.reduce((a, b) =>
+        Math.abs(b[1] - start - b[2]) < Math.abs(a[1] - start - a[2]) ? b : a,
+      );
+      const days = Math.round((nearest[1] - start - nearest[2]) / DAY_S);
+      if (days) start = startOf(addDays(date, days));
+      const out = pairs.map(([seq, at, s]): [number, number] => [
+        seq,
+        Math.round(at - start - s),
+      ]);
       const err = Math.min(...out.map(([, d]) => Math.abs(d)));
       if (err < bestErr) [best, bestErr] = [out, err];
     }
@@ -392,6 +421,8 @@ export function delaysFromTimes(
     delays.set(tripId, d);
   }
 }
+
+const DAY_S = 86_400;
 
 /** Binary search in a sorted Int32Array; -1 if absent. */
 function indexOfSeq(a: Int32Array, v: number): number {
