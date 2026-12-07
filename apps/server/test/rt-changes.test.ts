@@ -337,11 +337,26 @@ describe("delays from predicted times", () => {
   });
 
   it("uses the trip's start_date where it's sent", () => {
-    const t = st([1], [12 * 3600]);
-    const schedule = new Map([
-      [thu, new Map([["t", t]])],
-      [fri, new Map([["t", t]])],
-    ]);
+    const schedule = new Map([[fri, new Map([["t", st([1], [12 * 3600])]])]]);
+    const delays = new Map();
+    delaysFromTimes(
+      delays,
+      new Map([
+        ["t", { startDate: fri, bySeq: [[1, at(fri, 12 * 3600 + 60)]] }],
+        // Its start_date isn't in the schedule, so no other date is tried.
+        ["u", { startDate: thu, bySeq: [[1, at(fri, 12 * 3600)]] }],
+      ]) as Parameters<typeof delaysFromTimes>[1],
+      new Map([...schedule, [thu, new Map()]]),
+      tz,
+    );
+    expect(delays.get("t")?.bySeq).toEqual([[1, 60]]);
+    expect(delays.has("u")).toBe(false);
+  });
+
+  it("counts times stamped a day off from that day, as Calgary's evening ones are", () => {
+    // A Monday trip at 20:04 and 20:28, predicted 3 minutes early with Tuesday's date (seen
+    // 2026-11-30 at 19:30, 17:00-23:00 every evening).
+    const t = st([1, 21], [20 * 3600 + 4 * 60, 20 * 3600 + 28 * 60]);
     const delays = new Map();
     delaysFromTimes(
       delays,
@@ -349,15 +364,30 @@ describe("delays from predicted times", () => {
         [
           "t",
           {
-            startDate: thu,
-            bySeq: [[1, at(fri, 12 * 3600)]] as [number, number][],
+            bySeq: [
+              [1, at(fri, 20 * 3600 + 1 * 60)],
+              [21, at(fri, 20 * 3600 + 25 * 60)],
+            ],
           },
         ],
+        ["u", { startDate: thu, bySeq: [[1, at(fri, 20 * 3600 + 1 * 60)]] }],
+      ]) as Parameters<typeof delaysFromTimes>[1],
+      new Map([
+        [
+          thu,
+          new Map([
+            ["t", t],
+            ["u", t],
+          ]),
+        ],
       ]),
-      schedule,
       tz,
     );
-    expect(delays.get("t")?.bySeq).toEqual([[1, 86_400]]);
+    expect(delays.get("t")?.bySeq).toEqual([
+      [1, -180],
+      [21, -180],
+    ]);
+    expect(delays.get("u")?.bySeq).toEqual([[1, -180]]);
   });
 });
 

@@ -153,8 +153,14 @@ const server = z.strictObject({
   dispatchWindowDays: count,
   /** The default for every feed; feed.json → realtime.tripUpdatesHealth overrides it. */
   tripUpdatesHealth,
-  /** Quick retries of polls that fail before any response (apps/server/README.md#real-time-service). */
-  pollRetry: z.strictObject({ networkErrorS: pos, networkErrors: count }),
+  /** Quick retries of polls that fail in the network or don't decode (apps/server/README.md#real-time-service). */
+  pollRetry: z.strictObject({
+    networkErrorS: pos,
+    undecodableS: pos,
+    retries: count,
+  }),
+  /** How long an upstream poll may take, the download included. */
+  fetchTimeoutS: pos,
   /** /healthz fails when the disk holding var/ is fuller than this share. */
   diskMaxUsed: share,
 });
