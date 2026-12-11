@@ -141,8 +141,10 @@ const STOP_OFFSET_WARN_M = 150;
  * (schedule/frequency.ts → regularWeek), not its longest timetable period. 21: bays' letters from
  * OSM where the GTFS has none. 22: track-level routes are kind "track" (in place of "skytrain"),
  * whatever their mode, and stations list their platforms without a parent station (`stops`).
+ * 23: weekday figures are the gap kept to two thirds of the time (schedule/frequency.ts →
+ * weekdayFigure), not the median of hourly worst waits.
  */
-const PLAN_FORMAT = 22;
+const PLAN_FORMAT = 23;
 
 const roadsFile = (feed: string) => join(feedPaths(feed).roads, "latest.json");
 
