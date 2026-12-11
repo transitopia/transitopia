@@ -18,7 +18,7 @@
     "@transitopia/cycling-core": "*",
     "@transitopia/shared": "*",
     "@transitopia/transit-core": "*",
-    "gtfs-realtime-bindings": "^2.2.0",
+    "gtfs-realtime-bindings": "^3.0.0",
     "hono": "^4.13.19",
     "kysely": "^0.29.9",
     "pg": "^8.23.1",
