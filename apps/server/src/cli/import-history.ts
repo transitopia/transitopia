@@ -4,10 +4,10 @@
 //
 //   npm run db:import-history [-- --var <dir>] [--from YYYY-MM-DD] [--to YYYY-MM-DD]
 //
-// into DATABASE_URL's database, else the local one (npm run db:up). --from and --to (inclusive, the
-// recordings' local dates) limit which hour files are imported: e.g. on the server, to recompute
-// statistics for dates whose rows have expired (recording.json → databaseRetentionDays) with
-// npm run stats. The retention job drops them again the next day.
+// It imports into DATABASE_URL's database, else the local one (npm run db:up). --from and --to
+// (inclusive, the recordings' local dates) limit which hour files are imported: e.g. on the server,
+// to recompute statistics for dates whose rows have expired (recording.json →
+// databaseRetentionDays) with npm run stats. The retention job drops them again the next day.
 //
 // For each feed with real time (config/feeds/<feed>/feed.json):
 //   var/rt-history/<feed>/<date>/<HH>.ndjson[.gz]  → rt_polls + rt_positions
