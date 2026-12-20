@@ -6,9 +6,11 @@
 // Local dates and hours are in the server's zone (recording.json → timezone), except service dates,
 // which are in each feed's.
 //
-//   retention:<local date>   drop raw data older than the retention period (DB, files, archive)
+//   retention:<local date>   drop raw data older than its retention period (DB rows, files, archive)
 //   daily:<feed>:<service date>   a feed's observed stop times + route statistics, for each finished
-//                            service date still within the retention period (catch-up included)
+//                            service date whose raw rows are still in the database (catch-up included)
+//   observed:<local date>    move months of observed stop times no daily job can write to any more
+//                            to files in the archive (ARCHIVE_REMOTE)
 //   data:<local date>        build and publish the transit data (BUILD_DATA=1), at dataBuildAt
 //   data:<local date>-initial  the same, at once, while a feed has nothing published (dueDataBuilds)
 //   places:<registry state>  rewrite and publish the places files the registry's changes touch
@@ -16,8 +18,9 @@
 //   archive:<local hour>     copy closed recordings to the archive (ARCHIVE_REMOTE)
 
 import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { recordingConfig as recording } from "../config.ts";
-import { feedPaths } from "@transitopia/data/paths.ts";
+import { feedPaths, VAR_DIR } from "@transitopia/data/paths.ts";
 import type { FeedInfo } from "@transitopia/transit-core/config.ts";
 import type { Db } from "@transitopia/db/connect.ts";
 import type { Health } from "@transitopia/shared/admin-api.ts";
@@ -32,6 +35,8 @@ import {
 import type { CorrectionsRepo } from "../corrections.ts";
 import type { ServerEnv } from "../env.ts";
 import { archiveRecordings, expireRawData } from "./archive.ts";
+import { exportObservedStopTimes } from "./observed-export.ts";
+import { isoDate } from "../dates.ts";
 import { dailyStats, hasRecording, type RealtimeFeed } from "./daily.ts";
 import { buildData, writeFeatureData } from "./data-build.ts";
 import { publishData } from "./publish.ts";
@@ -142,6 +147,7 @@ export class Jobs {
       expireRawData({
         db,
         retentionDays: recording.retentionDays,
+        databaseRetentionDays: recording.databaseRetentionDays,
         archiveRemote: this.env.archiveRemote,
         feeds: this.feeds,
         now,
@@ -195,9 +201,9 @@ export class Jobs {
     const realtime = this.feeds.filter((f): f is FeedInfo & RealtimeFeed =>
       Boolean(f.realtime),
     );
-    // Every finished service date still within the raw data's lifetime, oldest first, each feed's
-    // dates in its own zone.
-    for (let d = recording.retentionDays - 1; d >= 1; d--) {
+    // Every finished service date whose raw rows are still in the database, oldest first, each
+    // feed's dates in its own zone.
+    for (let d = recording.databaseRetentionDays - 1; d >= 1; d--) {
       for (const feed of realtime) {
         const date = addDays(localDate(now, feed.timezone), -d);
         if (
@@ -214,6 +220,17 @@ export class Jobs {
     }
     if (this.env.archiveRemote) {
       const remote = this.env.archiveRemote;
+      // The daily jobs above write service dates up to databaseRetentionDays − 1 days back (a day
+      // more in a zone behind the server's): months that end before that are finished.
+      await this.job("observed", today, () =>
+        exportObservedStopTimes({
+          db,
+          remote,
+          until: isoDate(addDays(today, -recording.databaseRetentionDays - 1)),
+          stageDir: join(VAR_DIR, "tmp", "observed-export"),
+          log: this.log,
+        }),
+      );
       await this.job(
         "archive",
         `${today}T${String(wall.hour).padStart(2, "0")}`,
@@ -242,7 +259,7 @@ export class Jobs {
     for (const job of [
       "daily",
       ...(this.env.buildData ? ["data"] : []),
-      ...(this.env.archiveRemote ? ["backup"] : []),
+      ...(this.env.archiveRemote ? ["backup", "observed"] : []),
     ]) {
       const failed = failures.find((r) => r.job === job);
       const last = latest.find((r) => r.job === job)?.last;

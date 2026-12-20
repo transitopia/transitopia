@@ -1,7 +1,9 @@
 {
   "$comment": "What the server keeps and derives from real-time data, for every feed it records (docs/DESIGN.md#retention-and-statistics). Read by apps/server/src/jobs/.",
-  "$retentionDays": "Raw real-time data (GTFS-RT positions, AIS fixes: database rows and hourly files) is deleted after this many days. Decided (docs/DESIGN.md#decisions 'Retention'). Observed stop times, statistics, service changes, alerts and GTFS feeds are kept indefinitely.",
+  "$retentionDays": "Raw real-time data's hourly files (GTFS-RT positions, AIS fixes; locally and in the archive) are deleted after this many days. Decided (docs/DESIGN.md#decisions 'Retention'). Observed stop times, statistics, service changes, alerts and GTFS feeds are kept indefinitely.",
   "retentionDays": 60,
+  "$databaseRetentionDays": "Raw real-time rows in the database (rt_positions, ais_fixes) are dropped after this many days, sooner than the files, to keep the database small (deployment/README.md#sizing: ~435 MB of positions a weekday in December 2026). Only the daily statistics job reads them, so it's also the window in which a missed service date is caught up; an older date can be loaded again from the files (npm run db:import-history -- --from … --to …). Decided (docs/DESIGN.md#decisions 'Retention').",
+  "databaseRetentionDays": 14,
   "$observed": "Observed stop times from recorded positions (packages/transit-core/src/rt/observed.ts). Guesses; see config/feeds/translink/OPEN-QUESTIONS.md #30.",
   "observed": {
     "maxOffsetM": 100,

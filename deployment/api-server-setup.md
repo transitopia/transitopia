@@ -10,8 +10,9 @@ your own machine in a checkout of this repo.
 ## 1. The VM
 
 FullHost, Toronto: Ubuntu 26.04 LTS, 4 vCPU, 8 GB RAM, 100 GB storage. See
-[README.md → Sizing](README.md#sizing): memory peaks around 2.5 GB, and 100 GB lasts about a year
-before observed stop times need moving to object storage ([docs/DESIGN.md → Retention and statistics](../docs/DESIGN.md#retention-and-statistics)).
+[README.md → Sizing](README.md#sizing): memory peaks around 2.5 GB, and the database stays around
+20–30 GB now that raw rows are kept 14 days and finished months of observed stop times move to the
+archive bucket ([docs/DESIGN.md → Retention and statistics](../docs/DESIGN.md#retention-and-statistics)).
 
 Keep Ubuntu's `unattended-upgrades` on (the default), so security updates install themselves.
 

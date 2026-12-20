@@ -126,11 +126,12 @@ Compose (`infra/compose.yml`): the server, PostgreSQL + PostGIS, Caddy for TLS, 
 container. Cloudflare proxies `api.transitopia.org` to it. The leader server:
 
 - polls TransLink within the daily budget and streams SeaBus AIS, recording every route (database
-  and hourly files; raw data is kept 60 days);
+  and hourly files; raw rows are kept 14 days in the database, the hour files 60);
 - serves `/rt/*` to the site, re-dispatches dates with corrections, and serves `/admin/api`;
 - builds the transit data daily at 03:30 and publishes it to `data.transitopia.org` (R2), then
   archives new GTFS feeds;
-- computes observed stop times and route statistics for each finished service date;
+- computes observed stop times and route statistics for each finished service date, and moves
+  finished months of observed stop times to files in the archive bucket;
 - copies closed recordings to the archive bucket hourly.
 
 Setting it up (the VM, Docker, SSH, firewall, accounts, Cloudflare, configuration and the first
@@ -178,10 +179,9 @@ Disk, per day of every route, from the synthetic TransLink weekday:
 | Route statistics, trip changes, alerts, dispatch versions | < 5 MB | indefinitely | small |
 
 Observed stop times dominate: measured in production with all three feeds, they grow by ~73 GB a
-year (below), which the VM's disk (100 GB, 96 GB usable) holds until about mid-2027. Older months need to move to
-monthly files in object storage, with only recent months in Postgres
-([docs/DESIGN.md → Retention and statistics](../docs/DESIGN.md#retention-and-statistics)); that
-export isn't built yet and must be before the disk fills.
+year (below). So finished months move to files in the archive bucket, with only the current month
+(and for two weeks or so, the previous one) in Postgres
+([docs/DESIGN.md → Retention and statistics](../docs/DESIGN.md#retention-and-statistics)).
 
 Measured in production on 2026-10-25 (`/admin/api/status`: `storage` for the size per table, `daily`
 for the rows per service date and feed), with TransLink recorded since 10-01 and both BC Transit
@@ -205,8 +205,17 @@ That's ~700,000 rows a day on average, **~200 MB a day or ~73 GB a year**: the r
 the synthetic day's, and BC Transit adds about as much again. Raw positions level off at ~10 GB when
 the first 60 days are up (end of November 2026). The disk is 96 GB, with 25 GB used on 2026-10-25
 (`df -h /`), so ~17 GB besides the database (system, images, `var/`, WAL): ~31 GB once raw positions
-level off, then +0.2 GB a day. That's past a safe ~85 % (Postgres needs headroom, and the nightly dump
-is staged on the same disk) around early July 2027, and full around mid-September 2027.
+level off, then +0.2 GB a day.
+
+Measured again on 2026-12-20, with every feed (Calgary and BC Transit's other systems since
+November): 62 of 96 GB used. Observed stop times took 4.5 GB for October, 5.9 GB for November and
+4.4 GB for December's first 19 days (~230 MB a day, ~7 GB a month), and raw positions ~435 MB a
+weekday, ~23 GB over 60 days. Docker held 20 GB of images, 7.7 GB of them unused, from deploys that
+never removed the old ones (they do now: [Automatic deploys](#automatic-deploys)). That would have
+passed 85 % (Postgres needs headroom, and the nightly dump is staged on the same disk) around
+March 2027, so raw rows now stay 14 days in the database (~6 GB; the hour files still 60 days) and
+observed stop times leave it when their month is finished (7–11 GB): the database stays around
+15–20 GB, small enough for a 4 GB VM with a 50 GB disk.
 
 Checked earlier against production's first 11 days (2026-10-01 to 10-12, TransLink only), using the
 job runs at `/admin/api/status`, the drawn routes' recordings and the timetable:
@@ -225,9 +234,9 @@ job runs at `/admin/api/status`, the drawn routes' recordings and the timetable:
 #### Backups
 
 `pg_dump` nightly at 11:30 UTC to `<ARCHIVE_REMOTE>/backups/db/`, keeping 30 days, from the backup
-container (`infra/backup/`, a different provider from the VM). Each dump grows with the observed stop
-times (850 MB on 2026-10-25, about a tenth of the database), so revisit how many to keep once they're
-large. The dumps are written to the VM's disk before they're uploaded, and removed afterwards whether
+container (`infra/backup/`, a different provider from the VM). Each dump holds the observed stop
+times still in the database (850 MB on 2026-10-25, about a tenth of the database); finished months
+are in their own files in the archive bucket (`observed-stop-times/`), kept indefinitely. The dumps are written to the VM's disk before they're uploaded, and removed afterwards whether
 or not the backup succeeded. Continuous WAL archiving (WAL-G) can replace
 nightly dumps later. The backups protect the long-lived data (statistics, observed stop times,
 curated corrections); git and GitHub cover the rest. Test a restore every quarter

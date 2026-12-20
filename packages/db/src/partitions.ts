@@ -1,6 +1,6 @@
 // Partitions for the tables that grow with every poll (migrations/001_initial.sql): daily (UTC) for
 // raw data, which expires after the retention period by dropping whole partitions, and monthly for
-// observed stop times, which are kept. Partition bounds are literals (DDL takes no parameters). The server creates partitions a few days ahead and drops
+// observed stop times, which move to files in the archive once finished (apps/server/src/jobs/observed-export.ts). Partition bounds are literals (DDL takes no parameters). The server creates partitions a few days ahead and drops
 // expired ones daily.
 
 import { sql } from "kysely";
@@ -17,7 +17,11 @@ const utcDate = (t: number) =>
     .toZonedDateTimeISO("UTC")
     .toPlainDate();
 
-/** Create daily partitions for [from − 1 day, from + daysAhead] and monthly ones for this month and the next. */
+/**
+ * Create daily partitions for [from − 1 day, from + daysAhead] and monthly ones for this month and
+ * the next. Not last month's: once exported, it stays dropped (a daily job writing to it creates it
+ * again with ensurePartitionsFor).
+ */
 export async function ensurePartitions(
   db: Db,
   now = Date.now(),
@@ -35,7 +39,7 @@ export async function ensurePartitions(
     }
   const month = today.toPlainYearMonth();
   for (const table of MONTHLY_TABLES)
-    for (let m = -1; m <= 1; m++) {
+    for (let m = 0; m <= 1; m++) {
       const start = month.add({ months: m });
       const end = start.add({ months: 1 });
       const name = `${table}_${start.toString().replace("-", "")}`;

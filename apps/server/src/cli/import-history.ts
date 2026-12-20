@@ -2,7 +2,12 @@
 // Idempotent: hours, batches and versions already imported (with their positions or fixes) are
 // skipped, so it fills in a restored developer snapshot (npm run snapshot:pull -- --db).
 //
-//   npm run db:import-history [-- --var <dir>]   # into DATABASE_URL's database, else the local one (npm run db:up)
+//   npm run db:import-history [-- --var <dir>] [--from YYYY-MM-DD] [--to YYYY-MM-DD]
+//
+// It imports into DATABASE_URL's database, else the local one (npm run db:up). --from and --to
+// (inclusive, the recordings' local dates) limit which hour files are imported: e.g. on the server,
+// to recompute statistics for dates whose rows have expired (recording.json →
+// databaseRetentionDays) with npm run stats. The retention job drops them again the next day.
 //
 // For each feed with real time (config/feeds/<feed>/feed.json):
 //   var/rt-history/<feed>/<date>/<HH>.ndjson[.gz]  → rt_polls + rt_positions
@@ -49,8 +54,22 @@ import { CorrectionsRepo } from "../corrections.ts";
 import { syncSources } from "../sources.ts";
 
 const args = process.argv.slice(2);
-const varDir =
-  args.includes("--var") ? args[args.indexOf("--var") + 1]! : VAR_DIR;
+const arg = (name: string) =>
+  args.includes(name) ? args[args.indexOf(name) + 1] : undefined;
+const varDir = arg("--var") ?? VAR_DIR;
+/** A --from/--to date as the hour files' directory name (YYYY-MM-DD); YYYYMMDD is accepted too. */
+const dayArg = (name: string): string | undefined => {
+  const v = arg(name);
+  if (v === undefined) return undefined;
+  const m = /^(\d{4})-?(\d{2})-?(\d{2})$/.exec(v);
+  if (!m) {
+    console.error(`${name} takes a date, YYYY-MM-DD`);
+    process.exit(1);
+  }
+  return `${m[1]}-${m[2]}-${m[3]}`;
+};
+const fromDay = dayArg("--from");
+const toDay = dayArg("--to");
 const log = (m: string) => console.log(`[import] ${m}`);
 const { db, pool } = createDb(databaseUrl());
 await migrate(pool, log);
@@ -82,7 +101,12 @@ async function* hourFiles(
 ): AsyncGenerator<{ label: string; snapshots: RtSnapshot[] }> {
   if (!existsSync(dir)) return;
   for (const day of (await readdir(dir))
-    .filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d))
+    .filter(
+      (d) =>
+        /^\d{4}-\d{2}-\d{2}$/.test(d)
+        && (!fromDay || d >= fromDay)
+        && (!toDay || d <= toDay),
+    )
     .sort())
     for (const f of (await readdir(join(dir, day))).sort()) {
       const m = /^(\d{2})\.ndjson(\.gz)?$/.exec(f);
