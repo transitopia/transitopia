@@ -115,9 +115,12 @@ export interface RouteSelection {
 /**
  * The plan's routes from a feed's routes.txt and its routes.json, keyed as the feed says (feed.json →
  * routeKey: by name, else by route_id, with the name as `shortName`). Sorted by group (rail and
- * ferries, buses in their own colour, other buses), then as listed in routes.json, then by key, numbers in order. Throws when an
- * entry matches more than one route (unless its `match` lists several: then they're one route, the
- * first one's, with the others in `mergedGtfsRouteIds`), or two routes would share a key.
+ * ferries, buses in their own colour, other buses), then as listed in routes.json, then by key, numbers in order. GTFS routes
+ * are one route, the first one's with the others in `mergedGtfsRouteIds`, when an entry's `match`
+ * lists several and they match it, or when they'd get the same key and have the same route_type (a
+ * feed holding two schedule periods, each with its own route ids and some routes renamed: Calgary's;
+ * list the rows newest first for the newest names). Otherwise throws when an entry matches more
+ * than one route, or two routes would share a key.
  */
 export function selectRoutes(
   rows: readonly GtfsRouteRow[],
@@ -129,6 +132,14 @@ export function selectRoutes(
   const routes: PlanRoute[] = [];
   const skipped: RouteSelection["skipped"] = [];
   const used = new Set<RouteConfig>();
+  /** Each route's first GTFS route's default key and route_type: a row with both is the same route. */
+  const firsts = new Map<string, string>();
+  const identity = (row: GtfsRouteRow) =>
+    `${defaultKey(row) ?? ""}\n${(row.route_type ?? "").trim()}`;
+  const sameRoute = (row: GtfsRouteRow, key: string) =>
+    firsts.get(key) === identity(row);
+  const merge = (into: PlanRoute, row: GtfsRouteRow) =>
+    (into.mergedGtfsRouteIds ??= []).push(row.route_id!);
   for (const row of rows) {
     if (cfg.exclude?.some((x) => matches(row, x.match))) {
       skipped.push({ row, reason: "excluded in routes.json" });
@@ -137,11 +148,11 @@ export function selectRoutes(
     const over = cfg.routes.find((c) => matches(row, c.match));
     if (over && used.has(over)) {
       const into = routes.find((r) => r.key === over.key);
-      if (!Array.isArray(over.match) || !into)
+      if (!into || !(Array.isArray(over.match) || sameRoute(row, into.key)))
         throw new Error(
           `routes.json: ${over.key} matches more than one GTFS route`,
         );
-      (into.mergedGtfsRouteIds ??= []).push(row.route_id!);
+      merge(into, row);
       continue;
     }
     if (over) used.add(over);
@@ -162,10 +173,16 @@ export function selectRoutes(
       });
       continue;
     }
-    if (routes.some((r) => r.key === key))
+    const into = routes.find((r) => r.key === key);
+    if (into && !over && sameRoute(row, key)) {
+      merge(into, row);
+      continue;
+    }
+    if (into)
       throw new Error(
         `Two routes have the key ${key} (GTFS route ${row.route_id}): give one a key in routes.json`,
       );
+    firsts.set(key, identity(row));
     const mode = over?.mode ?? model!.mode;
     const shortName = name && name !== key ? name : undefined;
     routes.push({

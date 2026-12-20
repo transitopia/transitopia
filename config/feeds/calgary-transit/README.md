@@ -24,7 +24,7 @@ All on [data.calgary.ca](https://data.calgary.ca), keyless, checked 2026-11-27 (
 ### Static timetable
 
 - **No `feed_info.txt`.** `fetch-gtfs` writes one from the calendar (`feed.json` → `static.feedInfo`): the first version is `20261013-7d453bb2`, 2026-10-13 to 2026-12-20 ([packages/transit-core/DESIGN.md → Timetables](../../../packages/transit-core/DESIGN.md#timetables)).
-- **One schedule period per zip**, its `Last-Modified` the date the period starts (OPEN-QUESTIONS #2).
+- **The next schedule period is published in the same zip as the current one's last weeks.** On 2026-12-20 the zip held the current period's services from 2026-11-30 (`2026SE-…`, routes `…-20800`, the CTrain's `…-20786`) and the next period's from 2026-12-21 (`2026DE-…`, `…-20803` and `…-20799`), one day before it started; how far ahead it appears is OPEN-QUESTIONS #2. Each route is in `routes.txt` once per period, under each period's `route_id`, and six were renamed (10 City Hall/Southcentre → Macleod Trail; 12, 52, 81, 102, 127): the plan draws one route for both, named as in the later period ([packages/transit-core/DESIGN.md → Routes](../../../packages/transit-core/DESIGN.md#routes)).
 - **`route_id`s carry a period suffix** that changes between periods (`93-20800`; the CTrain's `201-20786`), so routes are matched by name as everywhere. The MAX lines' short names are letters (`MO` MAX Orange, `MP`, `MY`, `MT`, `MG`), the 302 BRT's a number.
 - **No `route_color`**: the colours are ours (`routes.json`, OPEN-QUESTIONS #5).
 - **The CTrain is `route_type` 0**, drawn as the `light-rail` mode.
