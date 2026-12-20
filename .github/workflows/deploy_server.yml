@@ -66,4 +66,5 @@ jobs:
           ssh -i ~/.ssh/id_deploy "$DEPLOY_USER@$DEPLOY_HOST" \
             "cd /opt/transitopia && git fetch -q origin prod && git checkout -q --detach origin/prod \
              && docker compose -f infra/compose.yml pull server \
-             && docker compose -f infra/compose.yml up -d"
+             && docker compose -f infra/compose.yml up -d \
+             && docker image prune -f"
