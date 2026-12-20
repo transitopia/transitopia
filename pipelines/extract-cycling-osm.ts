@@ -51,13 +51,66 @@ function hashing(hash: ReturnType<typeof createHash>): Transform {
   });
 }
 
-/** Download the extract (the URL redirects to a dated file, its checksum beside it); its path. */
+/**
+ * Download attempts per extract, and the pause before each retry (doubling). Geofabrik's server
+ * sometimes answers 502/503 or refuses connections for a few minutes; this rides that out.
+ */
+const DOWNLOAD_ATTEMPTS = 5;
+const RETRY_PAUSE_MS = 60_000;
+
+/** An HTTP error that trying again won't fix (4xx but 408 and 429). */
+class PermanentHttpError extends Error {}
+
+function checkResponse(url: string, res: Response) {
+  if (res.ok) return;
+  const msg = `${url}: HTTP ${res.status}`;
+  const transient =
+    res.status >= 500 || res.status === 408 || res.status === 429;
+  throw transient ? new Error(msg) : new PermanentHttpError(msg);
+}
+
+/** An error in one line: fetch's "fetch failed" says why only in its cause's code (ECONNREFUSED). */
+function describe(e: unknown): string {
+  if (!(e instanceof Error)) return String(e);
+  const cause = e.cause;
+  if (!(cause instanceof Error)) return e.message;
+  const code = (cause as { code?: unknown }).code;
+  return `${e.message} (${typeof code === "string" ? code : cause.message})`;
+}
+
+/** Download the extract, retrying failures that may pass (network, 5xx, a broken or changed file). */
 async function download(url: string, dir: string): Promise<string> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await downloadOnce(url, dir);
+    } catch (e) {
+      if (e instanceof PermanentHttpError || attempt >= DOWNLOAD_ATTEMPTS)
+        throw e;
+      const pause = RETRY_PAUSE_MS * 2 ** (attempt - 1);
+      const why = describe(e);
+      log(
+        `${why.includes(url) ? why : `${url}: ${why}`}; attempt ${attempt} of ${DOWNLOAD_ATTEMPTS}, trying again in ${pause / 1000} s`,
+      );
+      await new Promise((r) => setTimeout(r, pause));
+    }
+  }
+}
+
+/** Download the extract once (the URL redirects to a dated file, its checksum beside it); its path. */
+async function downloadOnce(url: string, dir: string): Promise<string> {
   const res = await fetch(url);
-  if (!res.ok || !res.body) throw new Error(`${url}: HTTP ${res.status}`);
-  const md5Res = await fetch(`${res.url}.md5`);
-  if (!md5Res.ok) throw new Error(`${res.url}.md5: HTTP ${md5Res.status}`);
-  const expected = (await md5Res.text()).trim().split(/\s+/)[0];
+  checkResponse(url, res);
+  if (!res.body) throw new Error(`${url}: no body`);
+  let expected: string | undefined;
+  try {
+    const md5Res = await fetch(`${res.url}.md5`);
+    checkResponse(`${res.url}.md5`, md5Res);
+    expected = (await md5Res.text()).trim().split(/\s+/)[0];
+  } catch (e) {
+    // Close the extract's response, which we won't read now.
+    await res.body.cancel();
+    throw e;
+  }
 
   await mkdir(dir, { recursive: true });
   // osmium reads the format from the extension.

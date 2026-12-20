@@ -7,18 +7,23 @@ name: Build Transitopia Cycling Layer
 # the server's daily data build and npm run data:cycling fetch it. The tiles are built from it too,
 # as a check: the server builds and publishes the ones the site reads.
 
+# Pushes and pull requests run it only when what it builds changes: each run downloads about 1.7 GB
+# from Geofabrik.
 on:
   pull_request:
-    paths:
+    paths: &paths
       - "packages/cycling-core/**"
       - "pipelines/build-cycling.ts"
       - "pipelines/extract-cycling-osm.ts"
       - "packages/data/src/osm-extracts.ts"
+      - "packages/data/src/osmium.ts"
+      - "packages/data/src/paths.ts"
       - "config/cycling/**"
       - ".github/workflows/build_cycling.yml"
   push:
     branches:
       - main
+    paths: *paths
   schedule:
     # Every day at 09:45 UTC
     - cron: "45 9 * * *"
