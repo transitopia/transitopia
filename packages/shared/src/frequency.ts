@@ -87,6 +87,17 @@ export function bandRange(i: number): string {
     : `>${FREQUENCY_BANDS[i - 1]?.maxMinutes ?? 0}m`;
 }
 
+/**
+ * A band's range in words, as a weekday figure (packages/transit-core/src/schedule/frequency.ts →
+ * `weekdayWait`): "A bus every 6 min or better", …, "Less often than every 20 min".
+ */
+export function bandEvery(i: number): string {
+  const max = FREQUENCY_BANDS[i]?.maxMinutes;
+  return max !== undefined ?
+      `A bus every ${max} min or better`
+    : `Less often than every ${FREQUENCY_BANDS[i - 1]?.maxMinutes ?? 0} min`;
+}
+
 /** A band's range in words, as a worst wait: "Wait up to 6 min", …, "Wait over 20 min". */
 export function bandWait(i: number): string {
   const max = FREQUENCY_BANDS[i]?.maxMinutes;

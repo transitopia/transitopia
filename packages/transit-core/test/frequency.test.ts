@@ -169,27 +169,62 @@ describe("regular weekdays", () => {
     );
   });
 
-  it("takes the median over weekday hours of the better direction's worst wait", () => {
-    const days = regularWeekdays(
+  const every = (fromH: number, toH: number, m: number) =>
+    Array.from(
+      { length: Math.round(((toH - fromH) * 60) / m) },
+      (_, i) => fromH * 3600 + i * m * 60,
+    );
+  const dir = (wk: number[]) => [{ byService: { wk }, offset: 0 }];
+  const weekdays = () =>
+    regularWeekdays(
       servicesOn,
       serviceDate("20261001"),
       serviceDate("20261031"),
     );
+
+  it("takes the gap kept to two thirds of the time, in the better direction at each moment", () => {
+    const days = weekdays();
     expect(days).toEqual(week.slice(0, 5));
     // Every 10 minutes one way until 13:00 and the other way from 14:00, every 30 otherwise.
-    const every = (fromH: number, toH: number, m: number) =>
-      Array.from(
-        { length: ((toH - fromH) * 60) / m },
-        (_, i) => fromH * 3600 + i * m * 60,
-      );
     const out = [...every(6, 13, 10), ...every(13, 21.5, 30)];
     const back = [...every(6, 14, 30), ...every(14, 21.5, 10)];
-    const dir = (wk: number[]) => [{ byService: { wk }, offset: 0 }];
-    // Each alone: up to 10 for 7 hours, 30 for 8; the median is 30.
+    // Each alone: every 10 for 7 of the 15 hours, not two thirds of them.
     expect(weekdayWait(servicesOn, days, [dir(out)])).toBe(30);
     expect(weekdayWait(servicesOn, days, [dir(back)])).toBe(30);
-    // The better one each hour: 10, except 13:00–14:00.
+    // The better one at each moment: every 10, except 13:00–14:00.
     expect(weekdayWait(servicesOn, days, [dir(out), dir(back)])).toBe(10);
     expect(weekdayWait(servicesOn, days, [dir([])])).toBeUndefined();
+  });
+
+  it("weighs gaps by how long they last, not how many there are", () => {
+    const days = weekdays();
+    // Every 5 minutes at the peaks (6 hours), every 30 otherwise: most departures, little of the time.
+    const peaks = [
+      ...every(6, 9, 5),
+      ...every(9, 15, 30),
+      ...every(15, 18, 5),
+      ...every(18, 21.5, 30),
+    ];
+    expect(weekdayWait(servicesOn, days, [dir(peaks)])).toBe(30);
+    // Every 10 minutes for exactly two thirds of the window (10 hours), every 30 for the rest.
+    const twoThirds = [...every(6, 16, 10), ...every(16, 21.5, 30)];
+    expect(weekdayWait(servicesOn, days, [dir(twoThirds)])).toBe(10);
+  });
+
+  it("isn't set by the odd long gap in frequent service", () => {
+    const days = weekdays();
+    // Every 5 minutes but for a 15-minute gap each hour: a quarter of the time.
+    const bunched = every(5, 22, 60).flatMap((h) =>
+      [0, 5, 10, 15, 20, 25, 30, 35, 40, 55].map((m) => h + m * 60),
+    );
+    expect(weekdayWait(servicesOn, days, [dir(bunched)])).toBe(5);
+  });
+
+  it("counts time without service as hour-long gaps", () => {
+    const days = weekdays();
+    // Every 10 minutes from 06:00 to 13:00 only: the rest of the window has no bus.
+    expect(weekdayWait(servicesOn, days, [dir(every(6, 13, 10))])).toBe(60);
+    // Every 10 minutes until 17:00: two thirds of the window, then none.
+    expect(weekdayWait(servicesOn, days, [dir(every(5, 17, 10))])).toBe(10);
   });
 });

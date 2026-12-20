@@ -13,14 +13,16 @@ import { stationsAndHubs } from "../schedule/shared-segment.ts";
 import {
   countIn,
   departuresAround,
+  bestGaps,
+  minuteGaps,
   regularWeekdays,
-  bestHourly,
-  hourlyWaits,
+  weekdaySample,
   weekdayCount,
   weekdayFigure,
   worstWait,
   type ServicesOn,
   type Starts,
+  type WeekdaySample,
 } from "../schedule/frequency.ts";
 import type { ServiceDate } from "../time.ts";
 import {
@@ -51,8 +53,11 @@ const SHORT_M = 50;
 const OFFSET_STEP_S = 60;
 
 export type FrequencyCombo = PlanFrequencyTable["combos"][number];
-/** Worst waits (s): a window's (one), or each weekday hour's (`hourlyWaits`); undefined when nothing runs. */
-type Waits = Float64Array | undefined;
+/**
+ * How often some departures run: a window's worst wait (s), or each weekday minute's gap
+ * (`minuteGaps`); undefined when nothing runs.
+ */
+type Waits = number | Uint16Array | undefined;
 export type ComboUnit = FrequencyCombo["units"][number];
 
 /** The window frequencies are worked out for: the `seconds` from `from` on a date, or regular weekdays (`regularWeekdays`). */
@@ -61,14 +66,14 @@ export type FrequencyQuery =
 
 /** What `CorridorFrequency.frequencies` works out. */
 export interface ComboFrequencies {
-  /** Per combo: the worst wait (minutes) of the best of its units and bundles; Infinity when none runs. */
+  /** Per combo: the figure (minutes: worst wait, or weekday figure) of the best of its units and bundles; Infinity when none runs. */
   best: Float32Array;
   /**
    * Per combo, per unit: its trips in the window, at its route's whole count where
    * WHOLE_ROUTE_SHARE of them pass.
    */
   trips: Float32Array[];
-  /** Per route shown: its worst wait (minutes) in its better direction, as on its route card. */
+  /** Per route shown: its figure (minutes) in its better direction, as on its route card. */
   routeWaits: Map<string, number>;
 }
 
@@ -77,9 +82,13 @@ export class CorridorFrequency {
   private readonly servicesOn: ServicesOn;
   /** Per pattern, per service: its trips' start times. */
   private readonly starts: Record<string, number[]>[];
-  private weekdayDates: ServiceDate[] | undefined;
-  /** Weekday figures by sources, which don't change with the shown date. */
-  private readonly weekdayMemo = new Map<string, Waits>();
+  private weekdayDays: WeekdaySample | undefined;
+  /**
+   * Weekday figures by their options' keys, which don't change with the shown date: hiding or
+   * showing a route works out again only the combos it's in. Only the figures are kept, not each
+   * option's minutes (`minuteGaps`: 1.8 KB a day for each of thousands of options).
+   */
+  private readonly weekdayFigures = new Map<string, number>();
   /** A route in one direction: its key and every pattern of it. */
   readonly routeDirs: { route: string; patterns: number[] }[] = [];
   private readonly routeDirOf: number[];
@@ -371,8 +380,9 @@ export class CorridorFrequency {
   waitOf(query: FrequencyQuery, sources: readonly Starts[]): number {
     if (query === "weekdays")
       return (
-        weekdayFigure(hourlyWaits(this.servicesOn, this.weekdays(), sources))
-        ?? Infinity
+        weekdayFigure(this.weekdays(), [
+          minuteGaps(this.servicesOn, this.weekdays(), sources),
+        ]) ?? Infinity
       );
     const { date, from, seconds } = query;
     const w = worstWait(
@@ -383,20 +393,19 @@ export class CorridorFrequency {
     return w === undefined ? Infinity : w / 60;
   }
 
-  /** The regular weekdays (`regularWeekdays`) the weekday figures are for. */
-  private weekdays(): ServiceDate[] {
-    return (this.weekdayDates ??= regularWeekdays(
+  /** The regular weekdays (`regularWeekdays`) the weekday figures are for, each kind once. */
+  private weekdays(): WeekdaySample {
+    return (this.weekdayDays ??= weekdaySample(
       this.servicesOn,
-      this.plan.feedStart,
-      this.plan.feedEnd,
+      regularWeekdays(this.servicesOn, this.plan.feedStart, this.plan.feedEnd),
     ));
   }
 
   /**
    * Every combo's frequency in a window: each unit at its route's whole frequency where
    * WHOLE_ROUTE_SHARE of its trips pass, else its own trips'; each bundle by its units' merged
-   * departures; the best (shortest worst wait) of those, for weekdays hour by hour before the
-   * median (`weekdayWait`). Routes `include` leaves out count for nothing.
+   * departures; the best (shortest worst wait) of those, for weekdays minute by minute before taking
+   * the gap kept to WEEKDAY_SHARE of the time (`weekdayWait`). Routes `include` leaves out count for nothing.
    */
   frequencies(
     query: FrequencyQuery,
@@ -406,32 +415,40 @@ export class CorridorFrequency {
     const days = query === "weekdays" ? this.weekdays() : undefined;
     const now =
       days ? undefined : (query as Exclude<FrequencyQuery, "weekdays">);
-    const memo = days ? this.weekdayMemo : new Map<string, Waits>();
+    const memo = new Map<string, Waits>();
     const sourcesOf = (patterns: readonly number[], offsets?: number[]) =>
       patterns.map((p, i): Starts => ({
         byService: this.starts[p]!,
         offset: offsets?.[i] ?? 0,
       }));
-    // Worst waits by sources: the window's, or each weekday hour's (`hourlyWaits`), in seconds.
+    // By sources: the window's worst wait (s), or each weekday minute's gap.
     const waitsOf = (key: string, sources: () => Starts[]): Waits => {
       if (memo.has(key)) return memo.get(key);
       let w: Waits;
-      if (days) w = hourlyWaits(servicesOn, days, sources());
+      if (days) w = minuteGaps(servicesOn, days, sources());
       else {
         const { date, from, seconds } = now!;
-        const s = worstWait(
+        w = worstWait(
           departuresAround(servicesOn, sources(), date, from, from + seconds),
           from,
           from + seconds,
         );
-        w = s === undefined ? undefined : Float64Array.of(s);
       }
       memo.set(key, w);
       return w;
     };
-    /** The figure (minutes) for worst waits; Infinity when nothing runs. */
-    const figure = (w: Waits): number =>
-      (days ? weekdayFigure(w) : w && w[0]! / 60) ?? Infinity;
+    /** The figure (minutes) of the best of several options; Infinity when none runs. */
+    const figure = (options: readonly Waits[]): number => {
+      if (days)
+        return (
+          weekdayFigure(
+            days,
+            options.filter((w) => typeof w === "object"),
+          ) ?? Infinity
+        );
+      const waits = options.filter((w) => typeof w === "number");
+      return waits.length ? Math.min(...waits) / 60 : Infinity;
+    };
     const counts = new Map<string, number>();
     const countOf = (key: string, sources: () => Starts[]): number => {
       let n = counts.get(key);
@@ -463,24 +480,32 @@ export class CorridorFrequency {
       busier.set(rd.route, Math.max(busier.get(rd.route) ?? 0, whole[i]!));
       dirsOf.set(rd.route, [...(dirsOf.get(rd.route) ?? []), i]);
     });
-    // A route's worst waits: its better direction's, hour by hour.
+    // A route's waits: its better direction's (at each minute, for weekdays), once per route.
     const routeMemo = new Map<string, Waits>();
     const routeWaitsOf = (route: string): Waits => {
-      if (!routeMemo.has(route))
-        routeMemo.set(route, bestHourly(dirsOf.get(route)!.map(rdWaits)));
-      return routeMemo.get(route);
+      if (routeMemo.has(route)) return routeMemo.get(route);
+      const dirs = dirsOf.get(route)!.map(rdWaits);
+      const numbers = dirs.filter((w) => typeof w === "number");
+      const w =
+        days ? bestGaps(dirs.filter((w) => typeof w === "object"))
+        : numbers.length ? Math.min(...numbers)
+        : undefined;
+      routeMemo.set(route, w);
+      return w;
     };
     const stored = new Map(this.plan.routes.map((r) => [r.key, r.weekdayWait]));
     const routeWaits = new Map<string, number>();
     for (const route of dirsOf.keys())
       routeWaits.set(
         route,
-        (days && stored.get(route)) || figure(routeWaitsOf(route)),
+        (days && stored.get(route)) || figure([routeWaitsOf(route)]),
       );
     const everyone = shown.every(Boolean);
     const best = new Float32Array(this.combos.length);
     const trips = this.combos.map((c, i) => {
-      const options: Waits[] = [];
+      // Its options by key (a route's both directions are one), for the weekday figures
+      // (`weekdayFigures`), and their waits.
+      const options = new Map<string, () => Waits>();
       const n = Float32Array.from(c.units, (u) => {
         if (!shown[u.routeDir]) return 0;
         const key = patternsKey(u.patterns);
@@ -488,10 +513,10 @@ export class CorridorFrequency {
         const here = countOf(key, sources);
         const route = this.routeDirs[u.routeDir]!.route;
         if (here >= WHOLE_ROUTE_SHARE * whole[u.routeDir]!) {
-          options.push(routeWaitsOf(route));
+          options.set(`route:${route}`, () => routeWaitsOf(route));
           return busier.get(route)!;
         }
-        if (here) options.push(waitsOf(key, sources));
+        if (here) options.set(key, () => waitsOf(key, sources));
         return here;
       });
       if (days && everyone && c.weekday !== undefined) {
@@ -505,8 +530,9 @@ export class CorridorFrequency {
           const unit = c.units[u]!;
           return unit.patterns.map((p, j) => [p, unit.offsets?.[j] ?? 0]);
         });
-        options.push(
-          waitsOf(parts.map(([p, o]) => `${p}@${o}`).join(","), () =>
+        const key = parts.map(([p, o]) => `${p}@${o}`).join(",");
+        options.set(key, () =>
+          waitsOf(key, () =>
             parts.map(([p, o]) => ({
               byService: this.starts[p!]!,
               offset: o!,
@@ -514,7 +540,14 @@ export class CorridorFrequency {
           ),
         );
       }
-      best[i] = figure(bestHourly(options));
+      const figureOf = () => figure([...options.values()].map((w) => w()));
+      if (!days) best[i] = figureOf();
+      else {
+        const key = [...options.keys()].join("|");
+        let f = this.weekdayFigures.get(key);
+        if (f === undefined) this.weekdayFigures.set(key, (f = figureOf()));
+        best[i] = f;
+      }
       return n;
     });
     return { best, trips, routeWaits };
@@ -579,11 +612,11 @@ export const LIMITED_SHARE = 0.25;
 
 /**
  * What corridors (or stops) show (packages/transit-map/README.md#bus-corridors): per feature, the worst
- * wait its colour tier is for, and the route with its own colour drawn along it, if any. The map's
+ * wait (or weekday figure) its colour tier is for, and the route with its own colour drawn along it, if any. The map's
  * engine works this out for the time shown, the overview tiles for regular weekdays.
  */
 export interface CorridorStyle {
-  /** Per feature: the worst wait (minutes), a short corridor's no better than its best neighbour's. */
+  /** Per feature: the worst wait or weekday figure (minutes), a short corridor's no better than its best neighbour's. */
   waits: Float32Array;
   /** Feature index → brand (an index into the plan's routes with their own colour). */
   brands: Map<number, number>;
