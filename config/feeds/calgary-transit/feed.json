@@ -15,7 +15,7 @@
   ],
   "dataset": "calgary-transit-gtfs",
   "static": {
-    "$comment": "One schedule period per zip (20261013-20261218 when checked); the zip's Last-Modified is the date that period starts, so the next one may only appear the day it starts (OPEN-QUESTIONS #2). No feed_info.txt: fetch-gtfs writes one from the calendar, versioned <start>-<hash> (packages/transit-core/DESIGN.md#timetables).",
+    "$comment": "One zip, holding the current schedule period and, once it's published, the next one, each with its own route_ids (README.md → Static timetable; how far ahead: OPEN-QUESTIONS #2). No feed_info.txt: fetch-gtfs writes one from the calendar, versioned <start>-<hash> (packages/transit-core/DESIGN.md#timetables).",
     "url": "https://data.calgary.ca/download/npk7-z3bj/application%2Fzip",
     "feedInfo": "calendar"
   },

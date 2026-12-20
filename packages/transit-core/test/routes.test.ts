@@ -142,20 +142,40 @@ describe("selectRoutes", () => {
   it("refuses an entry matching two routes, and two routes with one key", () => {
     expect(() =>
       selectRoutes(
-        [row("a", "5", "Robson"), row("b", "5", "Robson")],
-        cfg({ routes: [{ key: "5", match: { route_short_name: "5" } }] }),
+        [row("a", "5", "Robson"), row("b", "6", "Robson")],
+        cfg({ routes: [{ key: "5", match: { route_long_name: "Robson" } }] }),
         "translink",
         undefined,
       ),
     ).toThrow(/matches more than one/);
     expect(() =>
       selectRoutes(
-        [row("a", "005", "Robson"), row("b", "5", "Davie")],
+        [row("a", "005", "Robson"), row("b", "5", "Davie", "1")],
         cfg({ routes: [] }),
         "translink",
         undefined,
       ),
     ).toThrow(/Two routes have the key 5/);
+  });
+
+  it("draws one route for GTFS routes with one key and type (one per schedule period)", () => {
+    const { routes } = selectRoutes(
+      [
+        row("10-20803", "10", "Macleod Trail"),
+        row("MO-20803", "MO", "MAX Orange"),
+        row("10-20800", "10", "City Hall/Southcentre"),
+        row("MO-20800", "MO", "MAX Orange"),
+      ],
+      cfg({ routes: [{ key: "MO", match: { route_short_name: "MO" } }] }),
+      "calgary-transit",
+      undefined,
+    );
+    expect(
+      routes.map((r) => [r.label, r.gtfsRouteId, r.mergedGtfsRouteIds]),
+    ).toEqual([
+      ["MO MAX Orange", "MO-20803", ["MO-20800"]],
+      ["10 Macleod Trail", "10-20803", ["10-20800"]],
+    ]);
   });
 });
 

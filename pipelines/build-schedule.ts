@@ -213,6 +213,33 @@ interface StopTimeRow {
   access: number;
 }
 
+/**
+ * routes.txt's rows, those whose trips run latest first: where a feed holds two schedule periods,
+ * each with its own route ids, the route drawn takes the newest period's id and name
+ * (packages/transit-core/DESIGN.md#routes). A service's last day is its calendar's end or its
+ * last added date.
+ */
+async function latestFirst<R extends { route_id?: string | undefined }>(
+  zipPath: string,
+  rows: R[],
+): Promise<R[]> {
+  const lastDay = new Map<string, string>();
+  const later = (service: string, date: string | undefined) => {
+    if (date && date > (lastDay.get(service) ?? "")) lastDay.set(service, date);
+  };
+  for (const r of await readCsvAll(zipPath, "calendar.txt"))
+    later(r.service_id!, r.end_date);
+  for (const r of await readCsvAll(zipPath, "calendar_dates.txt"))
+    if (r.exception_type === "1") later(r.service_id!, r.date);
+  const routeLast = new Map<string, string>();
+  for await (const t of readCsv(zipPath, "trips.txt")) {
+    const d = lastDay.get(t.service_id!) ?? "";
+    if (d > (routeLast.get(t.route_id!) ?? "")) routeLast.set(t.route_id!, d);
+  }
+  const last = (r: R) => routeLast.get(r.route_id!) ?? "";
+  return rows.toSorted((a, b) => last(b).localeCompare(last(a)));
+}
+
 /** `loadRoads`: the feed's road graph, asked for only when it has bus routes to match to it. */
 export async function buildPlan(
   zipPath: string,
@@ -235,7 +262,7 @@ export async function buildPlan(
 
   // Routes: every one in the feed, as routes.json overrides or excludes them (matched by name), keyed as feed.json says.
   const selected = selectRoutes(
-    await readCsvAll(zipPath, "routes.txt"),
+    await latestFirst(zipPath, await readCsvAll(zipPath, "routes.txt")),
     routeCfg,
     feed.id,
     gtfsDataset,
