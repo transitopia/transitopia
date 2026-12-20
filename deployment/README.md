@@ -260,7 +260,9 @@ trip it: after a restart, trip updates count as fresh until 3 poll intervals aft
 
 `.github/workflows/deploy_server.yml` builds the server image on every push to `prod` that touches
 the server's code, pushes it to `ghcr.io/transitopia/transitopia-server`, and restarts it on the VM
-(secrets and registry access: [api-server-setup.md, step 12](api-server-setup.md#12-automatic-deploys)).
+(secrets and registry access: [api-server-setup.md, step 12](api-server-setup.md#12-automatic-deploys)),
+then removes dangling images: each pull of the `prod` tag leaves the previous image untagged, and
+without the prune, 100 of them had piled up on the VM by December 2026.
 Migrations run when the server starts. After changing `infra/backup/`, rebuild it on the VM:
 `docker compose -f infra/compose.yml up -d --build backup`.
 
