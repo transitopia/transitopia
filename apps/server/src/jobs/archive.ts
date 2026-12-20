@@ -1,5 +1,6 @@
-// Copies closed recordings to object storage (for developer snapshots and replay; deployment/README.md#snapshots-for-development) and expires raw data after the retention period, locally, in the database
-// and in the archive. Service changes, alerts and dispatch versions are kept.
+// Copies closed recordings to object storage (for developer snapshots and replay; deployment/README.md#snapshots-for-development) and expires raw data: its rows in the database after
+// databaseRetentionDays, its hour files (locally and in the archive) after retentionDays. Service
+// changes, alerts and dispatch versions are kept.
 
 import { existsSync } from "node:fs";
 import { readdir, rm } from "node:fs/promises";
@@ -52,22 +53,30 @@ const localDay = (t: number, tz: string) => {
   return `${w.year}-${String(w.month).padStart(2, "0")}-${String(w.day).padStart(2, "0")}`;
 };
 
-/** Delete raw data older than `retentionDays`. Returns what was removed, for the job log. */
+/**
+ * Delete raw rows older than `databaseRetentionDays` and hour files older than `retentionDays`.
+ * Returns what was removed, for the job log.
+ */
 export async function expireRawData(opts: {
   db: Db | undefined;
+  /** Hour files, locally and in the archive. */
   retentionDays: number;
+  /** Rows in the database (positions, AIS fixes, the request ledger). */
+  databaseRetentionDays: number;
   archiveRemote: string | undefined;
   /** The feeds, whose recordings are named by local date in each one's zone. */
   feeds: readonly Pick<FeedInfo, "id" | "timezone">[];
   now?: number;
 }): Promise<{ partitions: string[]; dirs: string[] }> {
-  const cutoff = (opts.now ?? Date.now()) - opts.retentionDays * 86_400_000;
+  const now = opts.now ?? Date.now();
+  const cutoff = now - opts.retentionDays * 86_400_000;
+  const dbCutoff = now - opts.databaseRetentionDays * 86_400_000;
   const partitions =
-    opts.db ? await dropExpiredPartitions(opts.db, cutoff) : [];
+    opts.db ? await dropExpiredPartitions(opts.db, dbCutoff) : [];
   if (opts.db)
     await opts.db
       .deleteFrom("upstream_requests")
-      .where("ts", "<", new Date(cutoff))
+      .where("ts", "<", new Date(dbCutoff))
       .execute();
   const dirs: string[] = [];
   const zones = new Map(opts.feeds.map((f) => [f.id, f.timezone]));

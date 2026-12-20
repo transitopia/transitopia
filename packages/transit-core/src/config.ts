@@ -188,16 +188,27 @@ const stats: z.ZodType<StatsConfig> = z.strictObject({
     .min(1),
 });
 
-const recording = z.strictObject({
-  retentionDays: z.number().int().positive(),
-  observed,
-  stats,
-  afterServiceDayH: pos,
-  /** The zone of the server's own schedule: dataBuildAt and the keys of jobs that aren't per feed. */
-  timezone: z.string().min(1),
-  dataBuildAt: hhmm,
-  initialBuildProfileMaxAgeH: pos,
-});
+const recording = z
+  .strictObject({
+    /** Raw real-time data's hour files, kept locally and in the archive. */
+    retentionDays: z.number().int().positive(),
+    /** Raw real-time rows in the database: the daily statistics job's window. */
+    databaseRetentionDays: z.number().int().positive(),
+    observed,
+    stats,
+    afterServiceDayH: pos,
+    /** The zone of the server's own schedule: dataBuildAt and the keys of jobs that aren't per feed. */
+    timezone: z.string().min(1),
+    dataBuildAt: hhmm,
+    initialBuildProfileMaxAgeH: pos,
+  })
+  .refine((r) => r.databaseRetentionDays <= r.retentionDays, {
+    message: "databaseRetentionDays is at most retentionDays",
+  })
+  .refine((r) => r.databaseRetentionDays * 24 >= r.afterServiceDayH + 48, {
+    message:
+      "databaseRetentionDays must leave the daily job a day after afterServiceDayH (and a day to catch up)",
+  });
 
 // --- config/features/reconcile.json ---
 

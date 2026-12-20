@@ -96,7 +96,7 @@ describe.skipIf(!TEST_DATABASE_URL)("database", () => {
     expect(rows[0]!.n).toBe(1);
   });
 
-  it("creates monthly partitions for last, this and next month", async () => {
+  it("creates monthly partitions for this and next month", async () => {
     await ensurePartitions(t.db, Date.parse("2026-12-31T23:30:00Z"), 0);
     const { rows } = await sql<{ name: string; bound: string }>`
       select c.relname as name, pg_get_expr(c.relpartbound, c.oid) as bound
@@ -106,10 +106,6 @@ describe.skipIf(!TEST_DATABASE_URL)("database", () => {
       where p.relname = 'observed_stop_times' and c.relname >= 'observed_stop_times_202611'
       order by c.relname`.execute(t.db);
     expect(rows).toEqual([
-      {
-        name: "observed_stop_times_202611",
-        bound: "FOR VALUES FROM ('2026-11-01') TO ('2026-12-01')",
-      },
       {
         name: "observed_stop_times_202612",
         bound: "FOR VALUES FROM ('2026-12-01') TO ('2027-01-01')",

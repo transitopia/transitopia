@@ -97,8 +97,9 @@ var/                       gitignored: downloads, recordings, build output (var/
 |---|---|---|
 | Infrastructure overrides, operations config | Git (`config/networks/`), checked by the validators | |
 | Observations | Database, with an export to the file format in `config/feeds/*/observations/` ([below](#corrections)) | indefinitely |
-| Raw real-time data: GTFS-RT positions and AIS fixes | Database (partitioned by day) and hourly NDJSON.gz files, copied to the archive bucket | **60 days** |
-| Observed stop times per trip and stop | Database (partitioned by month) | indefinitely |
+| Raw real-time data: GTFS-RT positions and AIS fixes | Database (partitioned by day) | **14 days** |
+| | Hourly NDJSON.gz files, copied to the archive bucket | **60 days** |
+| Observed stop times per trip and stop | Database (partitioned by month) until no daily job can write to the month, then gzipped CSV files in the archive bucket, one per feed and service date | indefinitely |
 | Per-route daily statistics | Database (`route_stats_daily`) | indefinitely |
 | Trip changes (cancellations, skipped stops), alerts with first and last seen, dispatch versions | Database (and files) | indefinitely |
 | GTFS static feeds | Archive bucket (the original zips) and `gtfs_feeds` | indefinitely |
@@ -113,7 +114,7 @@ Tables and migrations are described in [packages/db/README.md](../packages/db/RE
 
 ## Retention and statistics
 
-Raw real-time data is deleted after 60 days (`config/server/recording.json`). Any statistic we haven't computed by then can never be computed for that period, so:
+Raw real-time data's hour files are deleted after 60 days, and its rows leave the database after 14 (`config/server/recording.json`: `retentionDays`, `databaseRetentionDays`). Only the daily job reads the rows; a date older than 14 days can be loaded again from its hour files (`npm run db:import-history -- --from … --to …`) to recompute it. Any statistic we haven't computed by the 60 days can never be computed for that period, so:
 
 - **Observed stop times are the atom.** From each vehicle's fixes we derive, per trip and stop, the observed (interpolated) arrival and departure, its precision (the time between the fixes it came from), and the scheduled time. Frozen GPS positions are left out first ([packages/transit-core/DESIGN.md → Buses](../packages/transit-core/DESIGN.md#buses)). Nearly every statistic can be recomputed from them, including ones we haven't thought of yet. They're kept indefinitely.
 - **A daily job** computes statistics for each finished service date while the raw data is still there, and catches up after downtime: per route, direction, day and time band, trips scheduled, observed and cancelled, skipped stops, on-time performance at timepoints (on time = **1 minute early to 3 minutes late**), delay percentiles, delivered versus scheduled headways, and bunching. `npm run stats -- <YYYYMMDD>` recomputes a date.
@@ -121,7 +122,7 @@ Raw real-time data is deleted after 60 days (`config/server/recording.json`). An
 - **Statistics are versioned.** Each row records the version of the code that produced it, so a changed definition can be recomputed from the atom.
 - **Every route is recorded,** not just the ones drawn. Each response already covers every TransLink vehicle, so this costs no extra requests, only storage. Vehicles on routes not drawn when they were recorded (excluded ones, or routes before every route was drawn) get an untracked route key (`gtfs:<route_id>`); every reader keeps only tracked ones (`trackedOnly`), giving a vehicle on a route drawn since then that route's key, so older recordings count it too.
 
-Kept in Postgres, observed stop times grow by about 73 GB a year across the three feeds ([deployment/README.md → Sizing](../deployment/README.md#sizing)), so older months need to move to monthly files in object storage before mid-2027.
+Observed stop times grow by about 7 GB a month across every feed ([deployment/README.md → Sizing](../deployment/README.md#sizing)), so only recent ones stay in Postgres. The table is partitioned by month; the leader's daily `observed` job (`apps/server/src/jobs/observed-export.ts`) takes each month that ends more than `databaseRetentionDays` + 1 days ago, which no daily job can write to any more, writes each feed's service dates in it as gzipped CSV, uploads them to `<ARCHIVE_REMOTE>/observed-stop-times/<feed>/<YYYY-MM>/<YYYYMMDD>.csv.gz`, checks that the month still holds exactly the rows written and drops its partition. So Postgres holds the current month and, for the first two weeks or so of a month, the previous one. Each file has a header with every column (`feed_id` first); with nothing reading them yet, the format is the simplest lossless one, which DuckDB queries in place (`read_csv('…/*/*.csv.gz')`) and Postgres loads back (`\copy observed_stop_times (<header's columns>) from … with (format csv, header)`, into the month's partition). Recomputing a date in an exported month (`npm run stats`) creates its partition again, and the next run replaces that date's file and drops it again.
 
 ## Upstream request budget
 
@@ -314,7 +315,7 @@ Made while planning V2 (2026-09-29 to 2026-10-01). Change them deliberately, and
 | URL state | Path = mode (`/transit`, `/cycling`); `#map=z/lat/lng` is shared by every mode; the query holds the mode's own state. |
 | Accounts | **GitHub sign-in.** Admin sessions are bearer tokens, not cookies (the site and API are on different origins, and an app can't rely on cookies). Anonymous reports, when they exist, are reviewed by an admin before they're posted anywhere. |
 | Request budget | Stay within **1,000 TransLink requests a day** across all endpoints until TransLink approves more ([above](#upstream-request-budget)). Only production polls. |
-| Retention | Raw real-time data (GTFS-RT, AIS, later GBFS) kept **60 days**. Observed stop times, per-route statistics and GTFS feeds kept **indefinitely**. |
+| Retention | Raw real-time data (GTFS-RT, AIS, later GBFS) kept **60 days** as hour files, **14 days** in the database (December 2026: to fit a smaller VM). Observed stop times, per-route statistics and GTFS feeds kept **indefinitely**; observed stop times leave the database for files in the archive bucket once their month is finished. |
 | Statistics | "On time" is **1 minute early to 3 minutes late** at timepoints. |
 | Frequency metric | The **90th-percentile gap over the upcoming hour** from the time viewed, per service and per shared corridor segment, computed at least every 30 minutes. Bands (one definition for cards and map, `packages/shared/src/frequency.ts`): Good ≤ 6 min, OK ≤ 12, Poor ≤ 20, Bad over 20. |
 | Corrections | Observations live in the database, with a file export. **No review step** (2026-11-27): a set applies as soon as an admin saves it; drafts, previews (`?preview=`) and confirming were removed, as nobody reviewed anything. |
