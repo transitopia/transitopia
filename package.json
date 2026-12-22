@@ -51,11 +51,11 @@
     "build:rt-profile": "tsx pipelines/build-rt-profile.ts"
   },
   "devDependencies": {
-    "@types/node": "^26.6.11",
-    "oxlint": "^1.97",
+    "@types/node": "^26.6.12",
+    "oxlint": "^1.98",
     "oxlint-tsgolint": "^7",
     "prettier": "^3",
-    "tsx": "^4.23.15",
+    "tsx": "^4.23.16",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
   }
