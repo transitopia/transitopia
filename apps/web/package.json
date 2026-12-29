@@ -10,14 +10,14 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@tanstack/react-query": "^5.108.7",
+    "@tanstack/react-query": "^5.108.9",
     "@transitopia/config": "*",
     "@transitopia/cycling-core": "*",
     "@transitopia/map-style": "*",
     "@transitopia/shared": "*",
     "@transitopia/transit-core": "*",
     "@transitopia/transit-map": "*",
-    "maplibre-gl": "^6.21.0",
+    "maplibre-gl": "^6.23.1",
     "pmtiles": "^4.5.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
@@ -26,12 +26,12 @@
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
-    "@types/react": "^19.3.3",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19",
-    "@vitejs/plugin-react": "^6.3.1",
+    "@vitejs/plugin-react": "^6.4.0",
     "sirv": "^3.0.2",
     "tailwindcss": "^4",
     "typescript": "^7",
-    "vite": "^8.4.2"
+    "vite": "^8.4.6"
   }
 }
